@@ -2493,9 +2493,14 @@ module WorkTrees
 
       repo = Git::Repository.current
 
-      source_branch = source || repo.default_branch
+      # Copy the closure-captured options into fresh locals so the compiler can
+      # narrow them (variables assigned inside a block are not narrowable).
+      selected_source = source
+      selected_dest = dest
+
+      source_branch = selected_source || repo.default_branch
       source_path = resolve_worktree_path(repo, source_branch)
-      dest_path = dest ? resolve_worktree_path(repo, dest) : File.expand_path(repo.current_worktree.path)
+      dest_path = selected_dest ? resolve_worktree_path(repo, selected_dest) : File.expand_path(repo.current_worktree.path)
 
       if source_path == dest_path
         STDERR.puts "Source and destination are the same worktree"
