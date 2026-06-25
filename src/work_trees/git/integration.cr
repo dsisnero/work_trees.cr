@@ -49,6 +49,19 @@ module WorkTrees
           in .patch_id_match?     then io << "all changes in"
           end
         end
+
+        # Kebab-case identifier for JSON output. Ported from integration.rs
+        # `IntegrationReason` strum kebab-case `into()`.
+        def json_str : String
+          case self
+          in .same_commit?        then "same-commit"
+          in .ancestor?           then "ancestor"
+          in .no_added_changes?   then "no-added-changes"
+          in .trees_match?        then "trees-match"
+          in .merge_adds_nothing? then "merge-adds-nothing"
+          in .patch_id_match?     then "patch-id-match"
+          end
+        end
       end
 
       # Result of the combined merge-tree + patch-id integration probe.

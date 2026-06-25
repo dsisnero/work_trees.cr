@@ -1,5 +1,19 @@
 require "../../spec_helper"
 
+describe WorkTrees::Git::Integration::Reason do
+  # Ported from state.rs::test_integration_reason_into_static_str.
+  describe "#json_str" do
+    it "serializes each variant to its kebab-case identifier" do
+      WorkTrees::Git::Integration::Reason::SameCommit.json_str.should eq("same-commit")
+      WorkTrees::Git::Integration::Reason::Ancestor.json_str.should eq("ancestor")
+      WorkTrees::Git::Integration::Reason::TreesMatch.json_str.should eq("trees-match")
+      WorkTrees::Git::Integration::Reason::NoAddedChanges.json_str.should eq("no-added-changes")
+      WorkTrees::Git::Integration::Reason::MergeAddsNothing.json_str.should eq("merge-adds-nothing")
+      WorkTrees::Git::Integration::Reason::PatchIdMatch.json_str.should eq("patch-id-match")
+    end
+  end
+end
+
 describe WorkTrees::Git::Integration do
   describe ".check" do
     it "detects same commit (trivially integrated)" do
