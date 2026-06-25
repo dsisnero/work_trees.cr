@@ -87,8 +87,8 @@ module WorkTrees
 
         def initialize(@entries)
           @by_name = {} of String => Int32
-          @entries.each_with_index do |b, i|
-            @by_name[b.name] = i
+          @entries.each_with_index do |entry, i|
+            @by_name[entry.name] = i
           end
         end
 

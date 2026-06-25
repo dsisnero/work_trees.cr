@@ -29,16 +29,16 @@ module WorkTrees
         ahead_behind : Hash({String, String}, {Int32, Int32}),
       ) : RefSnapshot
         commits = {} of String => String
-        locals.each do |b|
-          commits[b.name] = b.commit_sha
-          commits["refs/heads/#{b.name}"] = b.commit_sha
+        locals.each do |branch|
+          commits[branch.name] = branch.commit_sha
+          commits["refs/heads/#{branch.name}"] = branch.commit_sha
         end
         remotes.each do |remote|
           commits[remote.short_name] = remote.commit_sha
           commits["refs/remotes/#{remote.short_name}"] = remote.commit_sha
         end
         by_name = {} of String => Int32
-        locals.each_with_index { |b, i| by_name[b.name] = i }
+        locals.each_with_index { |branch, i| by_name[branch.name] = i }
         new(commits, locals, by_name, remotes, ahead_behind)
       end
 

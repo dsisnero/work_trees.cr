@@ -15,7 +15,7 @@ module WorkTrees
       Output.init_from_flags(args)
 
       # Consume --yes/-y from args (allowed anywhere, acts globally)
-      yes = args.reject! { |a| a == "--yes" || a == "-y" }
+      yes = args.reject! { |arg| arg == "--yes" || arg == "-y" }
       ENV["WORKTREES_YES"] = "1" if yes
 
       # No args: show help and exit
@@ -749,7 +749,7 @@ module WorkTrees
       OptionParser.parse(args) do |parser|
         parser.banner = "Usage: wktrees switch [options] [branch]"
         parser.on("-c", "--create", "Create a new branch and worktree") { create = true }
-        parser.on("-b BASE", "--base=BASE", "Base branch for the new worktree") { |b| base_branch = b }
+        parser.on("-b BASE", "--base=BASE", "Base branch for the new worktree") { |value| base_branch = value }
         parser.on("-x CMD", "--execute=CMD", "Execute a command after switching") { |cmd| execute_cmd = cmd }
         parser.on("-p PATH", "--path-template=PATH", "Worktree path template") { |tpl| path_template_override = tpl }
         parser.on("--no-hooks", "Skip running hooks") { no_hooks = true }
@@ -2480,9 +2480,9 @@ module WorkTrees
 
       OptionParser.parse(args) do |parser|
         parser.banner = "Usage: wktrees step copy-ignored [options]"
-        parser.on("--from=BRANCH", "Source branch (default: default branch)") { |b| source = b }
-        parser.on("--source=BRANCH", "Alias for --from") { |b| source = b }
-        parser.on("--to=BRANCH", "Destination branch (default: current worktree)") { |b| dest = b }
+        parser.on("--from=BRANCH", "Source branch (default: default branch)") { |value| source = value }
+        parser.on("--source=BRANCH", "Alias for --from") { |value| source = value }
+        parser.on("--to=BRANCH", "Destination branch (default: current worktree)") { |value| dest = value }
         parser.on("-f", "--force", "Overwrite existing files") { force = true }
         parser.on("--dry-run", "Show what would be copied without copying") { dry_run = true }
         parser.on("-h", "--help", "Show this help") do
