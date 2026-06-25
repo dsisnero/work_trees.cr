@@ -81,32 +81,64 @@ describe WorkTrees::Git::Repository do
   end
 
   describe "#stage_worktree_removal" do
-    it "removes a tree containing a symlink loop without following it" do
-      base = File.tempname("wktrees-rm")
+    it "renames the worktree into trash and returns the staged path" do
+      base = File.tempname("wktrees-stage")
       Dir.mkdir_p(base)
       begin
         common = File.join(base, ".git")
         Dir.mkdir_p(common)
         worktree = File.join(base, "feature")
-        nested = File.join(worktree, "lib")
-        Dir.mkdir_p(nested)
+        Dir.mkdir_p(worktree)
         File.write(File.join(worktree, "file.txt"), "data")
-        # Self-referential symlink: lib/loop -> lib (would recurse forever
-        # if followed, raising "Too many levels of symbolic links").
-        File.symlink(nested, File.join(nested, "loop"))
 
         repo = WorkTrees::Git::Repository.new(base, common)
-        repo.stage_worktree_removal(worktree, force: true)
+        staged = repo.stage_worktree_removal(worktree)
 
-        # Wait for the background cleanup fiber to finish.
-        trash = File.join(common, "wt", "trash")
-        100.times do
-          break unless Dir.exists?(worktree) || (Dir.exists?(trash) && !Dir.children(trash).empty?)
-          sleep 10.milliseconds
-        end
-
+        staged.should_not be_nil
+        staged = staged.not_nil!
+        staged.should start_with(File.join(common, "wt", "trash"))
+        File.basename(staged).should start_with("feature-")
+        # Moved, not deleted — data is recoverable from trash.
         Dir.exists?(worktree).should be_false
-        (Dir.exists?(trash) && !Dir.children(trash).empty?).should be_false
+        File.exists?(File.join(staged, "file.txt")).should be_true
+      ensure
+        FileUtils.rm_rf(base) rescue nil
+      end
+    end
+
+    it "returns nil when the rename fails (missing source)" do
+      base = File.tempname("wktrees-stage")
+      Dir.mkdir_p(base)
+      begin
+        common = File.join(base, ".git")
+        Dir.mkdir_p(common)
+        repo = WorkTrees::Git::Repository.new(base, common)
+        repo.stage_worktree_removal(File.join(base, "missing")).should be_nil
+      ensure
+        FileUtils.rm_rf(base) rescue nil
+      end
+    end
+  end
+
+  describe "#cleanup_staged" do
+    it "force-removes a staged tree containing a symlink loop without following it" do
+      base = File.tempname("wktrees-cleanup")
+      Dir.mkdir_p(base)
+      begin
+        common = File.join(base, ".git")
+        staged = File.join(common, "wt", "trash", "feature-123")
+        nested = File.join(staged, "lib")
+        Dir.mkdir_p(nested)
+        File.write(File.join(staged, "file.txt"), "data")
+        # Relative self-loop: lib/loop -> "." resolves to lib, so traversing
+        # lib/loop/loop/... raises "Too many levels of symbolic links" if
+        # followed. Survives renames because the target is relative.
+        File.symlink(".", File.join(nested, "loop"))
+
+        repo = WorkTrees::Git::Repository.new(base, common)
+        repo.cleanup_staged(staged, force: true)
+
+        Dir.exists?(staged).should be_false
       ensure
         FileUtils.rm_rf(base) rescue nil
       end

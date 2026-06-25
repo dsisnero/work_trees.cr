@@ -1060,7 +1060,12 @@ module WorkTrees
         # Run pre-remove hooks
         run_hooks("pre-remove", remove_vars)
 
-        repo.stage_worktree_removal(wt_path, force)
+        if staged = repo.stage_worktree_removal(wt_path)
+          spawn { repo.cleanup_staged(staged, force) }
+        else
+          # Rename failed (cross-filesystem, permissions) — remove directly.
+          repo.remove_worktree(wt_path, force)
+        end
         puts green("✓ Staged removal for worktree @ #{wt_path}")
         puts dim("  (cleanup runs in background)")
 
@@ -1783,7 +1788,11 @@ module WorkTrees
           STDERR.puts Styling.warning_message("Could not remove worktree: #{ex.message}")
           # Try staged removal as fallback
           begin
-            repo.stage_worktree_removal(wt_path, force: false)
+            if staged = repo.stage_worktree_removal(wt_path)
+              spawn { repo.cleanup_staged(staged, force: false) }
+            else
+              repo.remove_worktree(wt_path, force: false)
+            end
             result.worktree_removed = true
             STDERR.puts Styling.hint_message("Worktree staged for background removal")
           rescue

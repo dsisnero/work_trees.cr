@@ -85,15 +85,22 @@
 - [x] --force, --force-delete, --no-delete-branch
 - [x] Pre/post-remove hooks, SafeDelete/ForceDelete/Keep modes
 - [x] Current worktree guard
-- [x] Background removal staging (trash rename + background fiber)
+- [x] Background removal staging (trash rename + background cleanup)
+- [x] `stage_worktree_removal` faithful to upstream: renames to trash, prunes, and
+      returns the staged path (nil on rename failure); callers own the fallback and
+      `spawn { repo.cleanup_staged(staged, force) }` for background deletion
 - [x] `rm_rf` matches Rust `std::fs::remove_dir_all` — unlinks symlinks instead of
-      descending (fixes symlink-loop crash on dev `lib/tree_sitter` self-links)
+      descending. Regression guard: relative `loop -> .` self-loop, verified RED
+      (reproduces "Too many levels of symbolic links" without the fix)
+- [x] `prune_worktrees` now swallows `CmdError` (was rescuing the unrelated
+      `CommandError`, so prune failures escaped `stage_worktree_removal`)
 - [x] remove.rs unit parity ported with specs: `BranchDeletionMode.from_flags` /
       `should_keep?` / `force?`, `RemoveOptions` defaults, `BranchDeletionOutcome`,
       `Repository.generate_removing_path` (5 upstream unit tests)
 - [ ] remove.rs integration API still pending: `delete_branch_if_safe`,
-      `remove_worktree_with_cleanup`, `RemovalOutput`, `BranchDeletionResult`,
-      `stage_worktree_removal` Option-returning semantics (need RefSnapshot/integration plumbing)
+      `remove_worktree_with_cleanup`, `RemovalOutput`, `BranchDeletionResult`
+      (need RefSnapshot / `integration_reason` effective-target plumbing + a
+      temp-git-repo spec harness; upstream tests are integration tests, skipped in inventory)
 - [x] Recovery from partial operations (backup paths, staged fallback, CleanupResult)
 
 ---

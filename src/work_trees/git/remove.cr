@@ -92,33 +92,42 @@ module WorkTrees
         run_command(args)
       end
 
-      # Stage a worktree for fast removal: rename to trash, then remove in background.
-      # Returns immediately — the actual deletion happens asynchronously.
-      def stage_worktree_removal(path : String, force : Bool = false) : Nil
+      # Rename a worktree into `<git-common-dir>/wt/trash/` and prune git metadata.
+      # Ported from remove.rs `stage_worktree_removal`.
+      #
+      # Returns the staged path on success, or nil if the rename failed (e.g.
+      # cross-filesystem, permissions). Callers that get nil should fall back to
+      # a direct `git worktree remove`. The caller owns the staged directory and
+      # removes it via `cleanup_staged` (typically from a background fiber).
+      def stage_worktree_removal(path : String) : String?
         trash_dir = File.join(@git_common_dir, "wt", "trash")
         Dir.mkdir_p(trash_dir) unless Dir.exists?(trash_dir)
 
         staged = Repository.generate_removing_path(trash_dir, path)
 
-        # Fast: rename to trash (same filesystem = instant)
+        # Fast: rename to trash (same filesystem = instant metadata op).
         begin
           File.rename(path, staged)
         rescue File::Error
-          # Cross-device or permission error — fall back to direct removal
-          remove_worktree(path, force)
-          return
+          # Cross-device or permission error — signal the caller to fall back.
+          return nil
         end
 
-        # Background: actually remove the directory
-        spawn do
-          if force
-            # Force remove: just delete the trash
-            rm_rf(staged)
-          else
-            # Try git worktree remove, fall back to rm
-            Cmd.new("git").args(["worktree", "remove", staged]).run
-            rm_rf(staged) if Dir.exists?(staged)
-          end
+        prune_worktrees
+        staged
+      end
+
+      # Remove a previously staged trash directory.
+      #
+      # For non-force removals, tries `git worktree remove` first, then falls
+      # back to a recursive delete. Runs synchronously; callers that want
+      # background cleanup should `spawn` this.
+      def cleanup_staged(staged : String, force : Bool = false) : Nil
+        if force
+          rm_rf(staged)
+        else
+          Cmd.new("git").args(["worktree", "remove", staged]).run
+          rm_rf(staged) if Dir.exists?(staged)
         end
       end
 
@@ -173,8 +182,9 @@ module WorkTrees
       # Prune stale worktree entries.
       def prune_worktrees : Nil
         run_command(["worktree", "prune"])
-      rescue CommandError
-        # Ignore prune errors (no stale entries is not an error)
+      rescue CmdError | CommandError
+        # Ignore prune errors (no stale entries is not an error). `run_command`
+        # raises CmdError via `Cmd#run!`; CommandError is covered defensively.
       end
     end
   end
