@@ -97,10 +97,26 @@
 - [x] remove.rs unit parity ported with specs: `BranchDeletionMode.from_flags` /
       `should_keep?` / `force?`, `RemoveOptions` defaults, `BranchDeletionOutcome`,
       `Repository.generate_removing_path` (5 upstream unit tests)
-- [ ] remove.rs integration API still pending: `delete_branch_if_safe`,
-      `remove_worktree_with_cleanup`, `RemovalOutput`, `BranchDeletionResult`
-      (need RefSnapshot / `integration_reason` effective-target plumbing + a
-      temp-git-repo spec harness; upstream tests are integration tests, skipped in inventory)
+- [x] Test harness for isolated git repos (`TestRepo`, hermetic — host hooks neutralized);
+      `Integration.reason` now resolves refs in the repo dir, not the process cwd
+- [x] `delete_branch_if_safe` + `BranchDeletionResult` ported (force / integrated /
+      not-integrated, harness-tested), now threading `integration_reason` so
+      `integration_target` reflects the effective (upstream-substituted) target
+- [x] `Repository#integration_reason` effective-target logic ported: local/upstream
+      divergence target-selection (no upstream → local; local behind upstream →
+      check upstream; upstream behind local → local; diverged → local then upstream),
+      with `ancestor_by_sha?` / `branch_upstream` / `snapshot_resolve` helpers.
+      `RefSnapshot` is an optional fast-path; everything falls back to direct git
+      (no production `capture_refs` yet). Harness-tested incl. the upstream-behind
+      substitution case. DIVERGENCE: the per-target check still uses the simplified
+      4-level `Integration.reason`; upstream's merge-tree + patch-id squash-merge
+      detection is not yet ported (D8)
+- [x] `remove_worktree_with_cleanup` + `RemovalOutput` ported: fsmonitor-stop (best
+      effort) → fast-path trash staging (fallback `git worktree remove`) → optional
+      `delete_branch_if_safe`; `branch_result` captures the deletion result-or-error
+      (faithful to `Option<Result<…>>`), caller owns `staged_path` cleanup. Library
+      function with TestRepo specs; CLI `remove` still inlines the flow (rewiring is
+      a follow-up)
 - [x] Recovery from partial operations (backup paths, staged fallback, CleanupResult)
 
 ---
@@ -225,6 +241,7 @@ alt-c create, alt-r remove, persistent SHA-keyed disk cache (PreviewCache module
 | D5 | CLI Name | Binary renamed to `wktrees` (shorter to type); module namespace is `WorkTrees` |
 | D6 | Copy-ignored perf | Plain recursive copy; no COW/reflink, thread pool, TTY spinner, or priority lowering |
 | D7 | Project hooks model | Flat `Hash(name→command)` per section; no ordered append/duplicate-name support; upstream's `HooksConfig` fold semantics simplified: post-create folds into pre-start, pre-start wins on collision |
+| D8 | Integration check | `Integration.reason` uses the 4-level check (same-commit / ancestor / tree-match / no-diff); upstream's merge-tree + patch-id squash-merge detection is not ported. The local/upstream effective-target selection in `Repository#integration_reason` IS faithful |
 
 ---
 

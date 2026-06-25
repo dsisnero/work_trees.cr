@@ -3,6 +3,7 @@
 
 require "./repository"
 require "./integration"
+require "./ref_snapshot"
 
 module WorkTrees
   module Git
@@ -82,6 +83,40 @@ module WorkTrees
       end
     end
 
+    # Result of `delete_branch_if_safe`.
+    # Ported from remove.rs `BranchDeletionResult`.
+    struct BranchDeletionResult
+      getter outcome : BranchDeletionOutcome
+      # The ref actually checked against.
+      getter integration_target : String
+
+      def initialize(@outcome : BranchDeletionOutcome, @integration_target : String)
+      end
+    end
+
+    # Result of `remove_worktree_with_cleanup`.
+    # Ported from remove.rs `RemovalOutput`.
+    struct RemovalOutput
+      # Outcome of branch handling, faithful to upstream's
+      # `Option<anyhow::Result<BranchDeletionResult>>`:
+      # - `nil` when branch deletion was skipped (no branch, or Keep mode).
+      # - a `BranchDeletionResult` when deletion was attempted and succeeded.
+      # - an `Exception` when the `git branch -D` step failed (callers decide
+      #   how to surface it — the foreground path reports it, the picker ignores
+      #   it best-effort).
+      getter branch_result : (BranchDeletionResult | Exception)?
+
+      # Path to the staged trash directory on the fast path; `nil` when the
+      # fast-path rename failed and the fallback `git worktree remove` was used.
+      getter staged_path : String?
+
+      def initialize(
+        @branch_result : (BranchDeletionResult | Exception)? = nil,
+        @staged_path : String? = nil,
+      )
+      end
+    end
+
     class Repository
       # Remove a worktree at the given path.
       # When force is true, uses --force to bypass dirty checks.
@@ -90,6 +125,53 @@ module WorkTrees
         args << "--force" if force
         args << path
         run_command(args)
+      end
+
+      # Remove a worktree with fsmonitor cleanup, fast-path trash staging, and
+      # optional safe branch deletion. Ported from remove.rs
+      # `remove_worktree_with_cleanup`.
+      #
+      # Flow: (1) stop the fsmonitor daemon for the target worktree (best
+      # effort, while the path still exists); (2) fast-path stage the worktree
+      # into `<git-common-dir>/wt/trash/`, falling back to `git worktree remove`
+      # when the rename fails; (3) when a branch is supplied and the deletion
+      # mode is not Keep, delete it via `delete_branch_if_safe`.
+      #
+      # The caller owns cleanup of `RemovalOutput#staged_path` (typically a
+      # background `spawn { cleanup_staged(...) }`) and decides how to surface a
+      # captured branch-deletion error in `RemovalOutput#branch_result` —
+      # worktree removal is the primary operation, so branch-deletion failures
+      # are captured rather than raised.
+      def remove_worktree_with_cleanup(
+        worktree_path : String,
+        options : RemoveOptions,
+        snapshot : RefSnapshot? = nil,
+      ) : RemovalOutput
+        # Stop fsmonitor daemon (best effort — prevents zombie daemons with
+        # builtin fsmonitor). Must happen while the worktree path still exists.
+        begin
+          worktree_at(worktree_path).run_command(["fsmonitor--daemon", "stop"])
+        rescue
+          # Best effort: daemon not running / subcommand unavailable is fine.
+        end
+
+        # Fast path: rename into the trash dir (instant on same filesystem),
+        # then prune. Fall back to `git worktree remove` if the rename fails.
+        staged_path = stage_worktree_removal(worktree_path)
+        remove_worktree(worktree_path, options.force_worktree?) if staged_path.nil?
+
+        branch_result : (BranchDeletionResult | Exception)? = nil
+        if (branch = options.branch) && !options.deletion_mode.should_keep?
+          target = options.target_branch || "HEAD"
+          branch_result =
+            begin
+              delete_branch_if_safe(branch, target, options.deletion_mode.force?, snapshot)
+            rescue ex
+              ex
+            end
+        end
+
+        RemovalOutput.new(branch_result, staged_path)
       end
 
       # Rename a worktree into `<git-common-dir>/wt/trash/` and prune git metadata.
@@ -177,6 +259,38 @@ module WorkTrees
         run_command(args)
       rescue ex : CommandError
         raise ex
+      end
+
+      # Delete a branch if its content is integrated into the target, or if
+      # `force_delete` is set. Ported from remove.rs `delete_branch_if_safe`.
+      #
+      # Returns a `BranchDeletionResult` rather than raising for the
+      # "not integrated" case — that is a normal outcome the caller decides how
+      # to surface. Only `git branch -D` failures propagate (as `CmdError`).
+      #
+      # `integration_target` reflects the ref actually checked: when the local
+      # target is strictly behind its upstream, `integration_reason` substitutes
+      # the upstream ref so users don't get false negatives. `snapshot` is an
+      # optional point-in-time `RefSnapshot` threaded into `integration_reason`.
+      def delete_branch_if_safe(
+        branch_name : String,
+        target : String,
+        force_delete : Bool,
+        snapshot : RefSnapshot? = nil,
+      ) : BranchDeletionResult
+        if force_delete
+          run_command(["branch", "-D", branch_name])
+          return BranchDeletionResult.new(BranchDeletionOutcome::ForceDeleted.new, target)
+        end
+
+        effective_target, reason = integration_reason(branch_name, target, snapshot)
+        outcome = if reason
+                    run_command(["branch", "-D", branch_name])
+                    BranchDeletionOutcome::Integrated.new(reason)
+                  else
+                    BranchDeletionOutcome::NotDeleted.new
+                  end
+        BranchDeletionResult.new(outcome, effective_target)
       end
 
       # Prune stale worktree entries.

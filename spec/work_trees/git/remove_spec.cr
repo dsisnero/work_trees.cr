@@ -80,6 +80,110 @@ describe WorkTrees::Git::Repository do
     end
   end
 
+  describe "#delete_branch_if_safe" do
+    it "force-deletes the branch without an integration check" do
+      TestRepo.with do |dir, repo|
+        TestRepo.git(dir, "branch", "topic")
+        result = repo.delete_branch_if_safe("topic", "main", force_delete: true)
+        result.outcome.should be_a(WorkTrees::Git::BranchDeletionOutcome::ForceDeleted)
+        result.outcome.deleted?.should be_true
+        result.integration_target.should eq("main")
+        TestRepo.git(dir, "branch", "--list", "topic").should be_empty
+      end
+    end
+
+    it "deletes an integrated branch and reports the reason" do
+      TestRepo.with do |dir, repo|
+        TestRepo.git(dir, "branch", "topic")
+        result = repo.delete_branch_if_safe("topic", "main", force_delete: false)
+        result.outcome.should be_a(WorkTrees::Git::BranchDeletionOutcome::Integrated)
+        result.outcome.as(WorkTrees::Git::BranchDeletionOutcome::Integrated).reason
+          .should eq(WorkTrees::Git::Integration::Reason::SameCommit)
+        result.integration_target.should eq("main")
+        TestRepo.git(dir, "branch", "--list", "topic").should be_empty
+      end
+    end
+
+    it "keeps an unintegrated branch" do
+      TestRepo.with do |dir, repo|
+        TestRepo.git(dir, "checkout", "-q", "-b", "topic")
+        File.write(File.join(dir, "topic.txt"), "divergent")
+        TestRepo.git(dir, "add", "topic.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "topic work")
+        TestRepo.git(dir, "checkout", "-q", "main")
+        result = repo.delete_branch_if_safe("topic", "main", force_delete: false)
+        result.outcome.should be_a(WorkTrees::Git::BranchDeletionOutcome::NotDeleted)
+        result.outcome.deleted?.should be_false
+        result.integration_target.should eq("main")
+        TestRepo.git(dir, "branch", "--list", "topic").should_not be_empty
+      end
+    end
+  end
+
+  describe "#remove_worktree_with_cleanup" do
+    it "stages the worktree and deletes an integrated branch" do
+      TestRepo.with do |dir, _repo|
+        repo = WorkTrees::Git::Repository.new(dir, File.join(dir, ".git"))
+        wt = File.join(dir, "feature-wt")
+        TestRepo.git(dir, "worktree", "add", "-q", "-b", "feature", wt)
+
+        output = repo.remove_worktree_with_cleanup(
+          wt,
+          WorkTrees::Git::RemoveOptions.new(branch: "feature", target_branch: "main")
+        )
+
+        output.staged_path.should_not be_nil
+        Dir.exists?(wt).should be_false
+        result = output.branch_result
+        result.should be_a(WorkTrees::Git::BranchDeletionResult)
+        result.as(WorkTrees::Git::BranchDeletionResult).outcome.deleted?.should be_true
+        TestRepo.git(dir, "branch", "--list", "feature").should be_empty
+      end
+    end
+
+    it "keeps the branch in Keep mode (branch_result nil)" do
+      TestRepo.with do |dir, _repo|
+        repo = WorkTrees::Git::Repository.new(dir, File.join(dir, ".git"))
+        wt = File.join(dir, "feature-wt")
+        TestRepo.git(dir, "worktree", "add", "-q", "-b", "feature", wt)
+
+        output = repo.remove_worktree_with_cleanup(
+          wt,
+          WorkTrees::Git::RemoveOptions.new(
+            branch: "feature",
+            deletion_mode: WorkTrees::Git::BranchDeletionMode::Keep,
+            target_branch: "main",
+          )
+        )
+
+        output.staged_path.should_not be_nil
+        output.branch_result.should be_nil
+        TestRepo.git(dir, "branch", "--list", "feature").should_not be_empty
+      end
+    end
+
+    it "keeps an unintegrated branch (NotDeleted)" do
+      TestRepo.with do |dir, _repo|
+        repo = WorkTrees::Git::Repository.new(dir, File.join(dir, ".git"))
+        wt = File.join(dir, "feature-wt")
+        TestRepo.git(dir, "worktree", "add", "-q", "-b", "feature", wt)
+        File.write(File.join(wt, "topic.txt"), "divergent")
+        TestRepo.git(wt, "add", "topic.txt")
+        TestRepo.git(wt, "commit", "-q", "-m", "feature work")
+
+        output = repo.remove_worktree_with_cleanup(
+          wt,
+          WorkTrees::Git::RemoveOptions.new(branch: "feature", target_branch: "main")
+        )
+
+        output.staged_path.should_not be_nil
+        result = output.branch_result.as(WorkTrees::Git::BranchDeletionResult)
+        result.outcome.should be_a(WorkTrees::Git::BranchDeletionOutcome::NotDeleted)
+        TestRepo.git(dir, "branch", "--list", "feature").should_not be_empty
+      end
+    end
+  end
+
   describe "#stage_worktree_removal" do
     it "renames the worktree into trash and returns the staged path" do
       base = File.tempname("wktrees-stage")

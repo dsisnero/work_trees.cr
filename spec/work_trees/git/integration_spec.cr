@@ -56,3 +56,62 @@ describe WorkTrees::Git::Integration do
     end
   end
 end
+
+describe WorkTrees::Git::Repository do
+  describe "#integration_reason" do
+    it "returns {target, reason} when integrated into the local target (no upstream)" do
+      TestRepo.with do |dir, repo|
+        TestRepo.git(dir, "branch", "topic")
+        target, reason = repo.integration_reason("topic", "main")
+        target.should eq("main")
+        reason.should eq(WorkTrees::Git::Integration::Reason::SameCommit)
+      end
+    end
+
+    it "returns {target, nil} when not integrated into the local target (no upstream)" do
+      TestRepo.with do |dir, repo|
+        TestRepo.git(dir, "checkout", "-q", "-b", "topic")
+        File.write(File.join(dir, "t.txt"), "x")
+        TestRepo.git(dir, "add", "t.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "work")
+        TestRepo.git(dir, "checkout", "-q", "main")
+        target, reason = repo.integration_reason("topic", "main")
+        target.should eq("main")
+        reason.should be_nil
+      end
+    end
+
+    # Effective-target substitution: when local `main` is strictly behind its
+    # upstream `origin/main`, the upstream ref is checked so a branch merged only
+    # upstream is still reported as integrated.
+    it "substitutes the upstream ref when the local target is behind its upstream" do
+      TestRepo.with do |dir, repo|
+        c1 = TestRepo.git(dir, "rev-parse", "HEAD")
+        remote = "#{dir}-remote.git"
+        begin
+          TestRepo.git(dir, "init", "-q", "--bare", remote)
+          TestRepo.git(dir, "remote", "add", "origin", remote)
+          TestRepo.git(dir, "push", "-q", "-u", "origin", "main")
+          # Advance + push so origin/main is ahead; branch topic at the tip;
+          # then rewind local main behind its upstream.
+          File.write(File.join(dir, "feature.txt"), "content")
+          TestRepo.git(dir, "add", "feature.txt")
+          TestRepo.git(dir, "commit", "-q", "-m", "second")
+          TestRepo.git(dir, "push", "-q", "origin", "main")
+          TestRepo.git(dir, "branch", "topic")
+          TestRepo.git(dir, "reset", "-q", "--hard", c1)
+
+          # Against local main alone, topic is not integrated...
+          WorkTrees::Git::Integration.reason(repo, "topic", "main").should be_nil
+
+          # ...but integration_reason substitutes origin/main and finds it.
+          target, reason = repo.integration_reason("topic", "main")
+          target.should eq("origin/main")
+          reason.should_not be_nil
+        ensure
+          FileUtils.rm_rf(remote) rescue nil
+        end
+      end
+    end
+  end
+end
