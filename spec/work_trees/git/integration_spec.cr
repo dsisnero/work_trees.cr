@@ -33,4 +33,26 @@ describe WorkTrees::Git::Integration do
       reason.to_s.should_not be_empty
     end
   end
+
+  describe ".reason (isolated repo, repo-context resolution)" do
+    it "reports SameCommit for two branches at the same commit" do
+      TestRepo.with do |dir, repo|
+        # `topic` points at the same commit as `main`.
+        TestRepo.git(dir, "branch", "topic")
+        reason = WorkTrees::Git::Integration.reason(repo, "topic", "main")
+        reason.should eq(WorkTrees::Git::Integration::Reason::SameCommit)
+      end
+    end
+
+    it "returns nil for a branch whose content is not integrated into the target" do
+      TestRepo.with do |dir, repo|
+        TestRepo.git(dir, "checkout", "-q", "-b", "topic")
+        File.write(File.join(dir, "topic.txt"), "divergent content")
+        TestRepo.git(dir, "add", "topic.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "topic work")
+        reason = WorkTrees::Git::Integration.reason(repo, "topic", "main")
+        reason.should be_nil
+      end
+    end
+  end
 end

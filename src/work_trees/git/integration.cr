@@ -69,6 +69,7 @@ module WorkTrees
       private def self.branch_sha(repo, branch) : String?
         result = Cmd.new("git")
           .args(["rev-parse", "--verify", "refs/heads/#{branch}"])
+          .current_dir(repo.discovery_path)
           .run
         result.success? ? result.stdout.strip : nil
       end
@@ -85,6 +86,7 @@ module WorkTrees
       private def self.tree_sha(repo, ref) : String?
         result = Cmd.new("git")
           .args(["rev-parse", "#{ref}^{tree}"])
+          .current_dir(repo.discovery_path)
           .run
         result.success? ? result.stdout.strip : nil
       end
