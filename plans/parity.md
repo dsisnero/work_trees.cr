@@ -108,9 +108,15 @@
       with `ancestor_by_sha?` / `branch_upstream` / `snapshot_resolve` helpers.
       `RefSnapshot` is an optional fast-path; everything falls back to direct git
       (no production `capture_refs` yet). Harness-tested incl. the upstream-behind
-      substitution case. DIVERGENCE: the per-target check still uses the simplified
-      4-level `Integration.reason`; upstream's merge-tree + patch-id squash-merge
-      detection is not yet ported (D8)
+      substitution case.
+- [x] `Integration.reason` now matches upstream's 6-level `check_integration`
+      priority: SameCommit → Ancestor → NoAddedChanges → TreesMatch →
+      MergeAddsNothing (merge-tree probe) → PatchIdMatch (patch-id squash
+      fallback when merge-tree conflicts, capped at 500 commits). `MergeProbeResult`
+      + `merge_probe` + `would_merge_add_to_target` + `squash_merged_via_patch_id?`
+      ported; upstream `patch_id_cap_tests` ported via fast-import. Remaining
+      divergence is perf-only (D8: no SHA-keyed probe cache; patch-id via captured
+      stdin instead of an OS pipe)
 - [x] `remove_worktree_with_cleanup` + `RemovalOutput` ported: fsmonitor-stop (best
       effort) → fast-path trash staging (fallback `git worktree remove`) → optional
       `delete_branch_if_safe`; `branch_result` captures the deletion result-or-error
@@ -241,7 +247,7 @@ alt-c create, alt-r remove, persistent SHA-keyed disk cache (PreviewCache module
 | D5 | CLI Name | Binary renamed to `wktrees` (shorter to type); module namespace is `WorkTrees` |
 | D6 | Copy-ignored perf | Plain recursive copy; no COW/reflink, thread pool, TTY spinner, or priority lowering |
 | D7 | Project hooks model | Flat `Hash(name→command)` per section; no ordered append/duplicate-name support; upstream's `HooksConfig` fold semantics simplified: post-create folds into pre-start, pre-start wins on collision |
-| D8 | Integration check | `Integration.reason` uses the 4-level check (same-commit / ancestor / tree-match / no-diff); upstream's merge-tree + patch-id squash-merge detection is not ported. The local/upstream effective-target selection in `Repository#integration_reason` IS faithful |
+| D8 | Integration check perf | `Integration.reason` ports all 6 upstream levels (incl. MergeAddsNothing + PatchIdMatch). Remaining gaps are perf-only: no SHA-keyed merge-probe cache, and patch-id is computed by capturing the diff and feeding it to `git patch-id` via stdin rather than an OS pipe (behaviourally identical). The `wt list` `MainState#integration_reason` column still returns a stub and is tracked separately |
 
 ---
 

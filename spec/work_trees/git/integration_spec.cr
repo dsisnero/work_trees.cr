@@ -80,6 +80,56 @@ describe WorkTrees::Git::Integration do
         reason.should eq(WorkTrees::Git::Integration::Reason::MergeAddsNothing)
       end
     end
+
+    # merge-tree conflicts (branch and target both add a different line in the
+    # same place), but the target carries a squash commit with the branch's
+    # combined patch-id — so the patch-id fallback reports PatchIdMatch.
+    it "reports PatchIdMatch when merge-tree conflicts but a target commit matches the branch patch-id" do
+      TestRepo.with do |dir, repo|
+        File.write(File.join(dir, "f.txt"), "a\n")
+        TestRepo.git(dir, "add", "f.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "base")
+
+        TestRepo.git(dir, "checkout", "-q", "-b", "feat")
+        File.write(File.join(dir, "f.txt"), "a\nb\n")
+        TestRepo.git(dir, "add", "f.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "feat appends b")
+
+        TestRepo.git(dir, "checkout", "-q", "main")
+        # Squash commit: same combined patch as feat (a -> a+b).
+        File.write(File.join(dir, "f.txt"), "a\nb\n")
+        TestRepo.git(dir, "add", "f.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "squash feat")
+        # Re-touch the same line so merging feat conflicts (forces the fallback).
+        File.write(File.join(dir, "f.txt"), "a\nc\n")
+        TestRepo.git(dir, "add", "f.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "replace b with c")
+
+        reason = WorkTrees::Git::Integration.reason(repo, "feat", "main")
+        reason.should eq(WorkTrees::Git::Integration::Reason::PatchIdMatch)
+      end
+    end
+  end
+
+  # Ported from integration.rs patch_id_cap_tests. fast-import builds:
+  #   base ── feature          (file: A -> B)
+  #     └──── squash ── padN  = target  (squash carries feature's combined patch)
+  describe ".squash_merged_via_patch_id?" do
+    it "detects the squash when base..target is under the cap" do
+      TestRepo.with do |dir, repo|
+        build_squash_topology(dir, 1)
+        WorkTrees::Git::Integration
+          .squash_merged_via_patch_id?(repo, "feature", "target").should be_true
+      end
+    end
+
+    it "bails (returns false) when base..target exceeds the cap" do
+      TestRepo.with do |dir, repo|
+        build_squash_topology(dir, WorkTrees::Git::Integration::PATCH_ID_SCAN_MAX_COMMITS)
+        WorkTrees::Git::Integration
+          .squash_merged_via_patch_id?(repo, "feature", "target").should be_false
+      end
+    end
   end
 end
 
@@ -140,4 +190,28 @@ describe WorkTrees::Git::Repository do
       end
     end
   end
+end
+
+# Build the patch-id cap topology via a single `git fast-import` stream — fast
+# even at N=500, where one `git commit` per pad would dominate. Ported from
+# integration.rs patch_id_cap_tests `build`.
+private def build_squash_topology(dir : String, n_padding : Int32) : Nil
+  stream = String.build do |s|
+    s << "blob\nmark :10\ndata 1\nA\n"
+    s << "blob\nmark :11\ndata 1\nB\n"
+    s << "commit refs/heads/base\nmark :1\ncommitter T <t@x> 1700000000 +0000\ndata 0\nM 100644 :10 file\n\n"
+    s << "commit refs/heads/feature\nmark :2\ncommitter T <t@x> 1700000001 +0000\ndata 0\nfrom :1\nM 100644 :11 file\n\n"
+    s << "commit refs/heads/target\nmark :3\ncommitter T <t@x> 1700000002 +0000\ndata 0\nfrom :1\nM 100644 :11 file\n\n"
+    n_padding.times do |i|
+      mark = 4 + i
+      parent = i == 0 ? 3 : mark - 1
+      s << "commit refs/heads/target\nmark :#{mark}\ncommitter T <t@x> #{1_700_000_003 + i} +0000\ndata 0\nfrom :#{parent}\n\n"
+    end
+  end
+
+  WorkTrees::Cmd.new("git")
+    .args(["fast-import", "--quiet"])
+    .current_dir(dir)
+    .stdin_data(stream)
+    .run!
 end

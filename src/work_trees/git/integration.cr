@@ -19,6 +19,13 @@ require "./ref_snapshot"
 module WorkTrees
   module Git
     module Integration
+      # How many commits the patch-id squash-merge fallback will walk on the
+      # target side before giving up. Ported from integration.rs
+      # `PATCH_ID_SCAN_MAX_COMMITS`. Conservative: a branch squash-merged but
+      # now more than this many commits behind the tip is reported as not
+      # integrated (the safe direction — kept, not wrongly deleted).
+      PATCH_ID_SCAN_MAX_COMMITS = 500
+
       # Reason why a branch is considered integrated. Ported from
       # integration.rs `IntegrationReason` (priority order, cheapest first).
       enum Reason
@@ -142,9 +149,10 @@ module WorkTrees
         when true
           MergeProbeResult.new(would_merge_add: true, patch_id_match: false)
         else
-          # merge-tree conflicted (or errored). The patch-id squash fallback is
-          # ported in a later cycle; conservatively report not integrated.
-          MergeProbeResult.new(would_merge_add: true, patch_id_match: false)
+          # merge-tree conflicted (both sides modified the same files). Fall
+          # back to patch-id matching to catch squash merges.
+          matched = squash_merged_via_patch_id?(repo, branch, target)
+          MergeProbeResult.new(would_merge_add: true, patch_id_match: matched)
         end
       end
 
@@ -181,6 +189,67 @@ module WorkTrees
           .run
         return nil unless result.success?
         result.stdout.strip.presence
+      end
+
+      # Detect squash merges via patch-id matching. Ported from integration.rs
+      # `is_squash_merged_via_patch_id`.
+      #
+      # Computes the combined diff of the whole branch (`diff-tree -p
+      # merge-base branch`) and checks whether any single commit on `target`
+      # has the same patch-id — i.e. a squash merge. Only meaningful when
+      # merge-tree conflicts (the clean case is handled by MergeAddsNothing).
+      # Cost scales with the number of target commits since the merge-base, so
+      # it is capped at `PATCH_ID_SCAN_MAX_COMMITS` via a cheap `rev-list
+      # --count` pre-flight.
+      #
+      # Returns false (conservative) when the target history is too deep to
+      # scan, when there is no merge-base, or when a git step fails.
+      def self.squash_merged_via_patch_id?(repo, branch, target) : Bool
+        mb = merge_base(repo, target, branch)
+        return false if mb.nil?
+
+        # Bound the target-side history walk (graph-only, no diffs).
+        count_result = Cmd.new("git")
+          .args(["rev-list", "--count", "#{mb}..#{target}"])
+          .current_dir(repo.discovery_path)
+          .run
+        return false unless count_result.success?
+        count = count_result.stdout.strip.to_i? || 0
+        return false if count > PATCH_ID_SCAN_MAX_COMMITS
+
+        # Combined patch-id of all branch changes.
+        branch_pid = patch_ids_from(repo, ["diff-tree", "-p", mb, branch]).split.first?
+        return false if branch_pid.nil?
+
+        # All target commits' patch-ids in one pass.
+        target_pids = patch_ids_from(repo, ["log", "-p", "--reverse", "#{mb}..#{target}"])
+        target_pids.each_line.any? { |line| line.split.first? == branch_pid }
+      end
+
+      # Pipe the output of `git <args>` into `git patch-id --verbatim` and
+      # return the patch-id output. Ported from integration.rs `patch_ids_from`.
+      #
+      # Uses `--verbatim` (not `--stable`) to avoid whitespace-normalization
+      # false positives. Returns "" when the source command fails (a truncated
+      # stream would otherwise yield a bogus patch-id).
+      #
+      # DIVERGENCE: upstream streams the diff git-to-git over an OS pipe so the
+      # raw diff never enters this process (keeping it out of the -vv debug
+      # stream). We capture the diff and feed it to patch-id via stdin —
+      # behaviourally identical for matching; the diff transits process memory.
+      private def self.patch_ids_from(repo, args : Array(String)) : String
+        source = Cmd.new("git")
+          .args(args)
+          .current_dir(repo.discovery_path)
+          .run
+        return "" unless source.success?
+
+        Cmd.new("git")
+          .args(["patch-id", "--verbatim"])
+          .current_dir(repo.discovery_path)
+          .stdin_data(source.stdout)
+          .run
+          .stdout
       end
     end
 
