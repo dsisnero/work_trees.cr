@@ -86,6 +86,14 @@
 - [x] Pre/post-remove hooks, SafeDelete/ForceDelete/Keep modes
 - [x] Current worktree guard
 - [x] Background removal staging (trash rename + background fiber)
+- [x] `rm_rf` matches Rust `std::fs::remove_dir_all` — unlinks symlinks instead of
+      descending (fixes symlink-loop crash on dev `lib/tree_sitter` self-links)
+- [x] remove.rs unit parity ported with specs: `BranchDeletionMode.from_flags` /
+      `should_keep?` / `force?`, `RemoveOptions` defaults, `BranchDeletionOutcome`,
+      `Repository.generate_removing_path` (5 upstream unit tests)
+- [ ] remove.rs integration API still pending: `delete_branch_if_safe`,
+      `remove_worktree_with_cleanup`, `RemovalOutput`, `BranchDeletionResult`,
+      `stage_worktree_removal` Option-returning semantics (need RefSnapshot/integration plumbing)
 - [x] Recovery from partial operations (backup paths, staged fallback, CleanupResult)
 
 ---
