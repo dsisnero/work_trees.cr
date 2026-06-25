@@ -117,6 +117,15 @@
       ported; upstream `patch_id_cap_tests` ported via fast-import. Remaining
       divergence is perf-only (D8: no SHA-keyed probe cache; patch-id via captured
       stdin instead of an OS pipe)
+- [x] `Repository#integration_targets` + `IntegrationTargets` ported: resolves the
+      primary (and, when diverged, secondary) target for `wt list`'s status column,
+      mirroring `integration_reason`'s local/upstream selection (no upstream / equal
+      → local; local behind upstream → upstream; upstream behind local → local;
+      diverged → local + upstream). Optional `RefSnapshot` with direct-git fallback;
+      `rescue CmdError → nil` mirrors upstream's `.ok()?`. Harness-tested (no-upstream
+      / behind / diverged). Library method; `wt list` still computes the column inline
+      against the single default branch — wiring (with `MainState#integration_reason`)
+      is a follow-up
 - [x] `remove_worktree_with_cleanup` + `RemovalOutput` ported: fsmonitor-stop (best
       effort) → fast-path trash staging (fallback `git worktree remove`) → optional
       `delete_branch_if_safe`; `branch_result` captures the deletion result-or-error

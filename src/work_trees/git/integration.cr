@@ -253,6 +253,22 @@ module WorkTrees
       end
     end
 
+    # Integration targets for `wt list`'s status column. Ported from
+    # integration.rs `IntegrationTargets`.
+    #
+    # In the diverged case (local and upstream both have unique commits) the
+    # safety path ORs over both, so the column considers both too. Every other
+    # case collapses to a single target.
+    struct IntegrationTargets
+      # Primary target — the only ref to check unless `secondary` is set.
+      getter primary : String
+      # Secondary target, only set in the diverged case.
+      getter secondary : String?
+
+      def initialize(@primary : String, @secondary : String? = nil)
+      end
+    end
+
     class Repository
       # Determine whether `branch` is integrated into `target`, considering both
       # the local target and its upstream so a branch counts as integrated
@@ -278,10 +294,9 @@ module WorkTrees
       # → SHA resolution and upstream lookup go through it; otherwise (and for
       # refs the snapshot does not carry) they fall back to direct git calls.
       #
-      # DIVERGENCE: the per-target integration check still uses the simplified
-      # four-level `Integration.reason` (same-commit / ancestor / tree-match /
-      # no-diff). Upstream additionally probes merge-tree + patch-id to catch
-      # squash merges; that detection is not yet ported. The local/upstream
+      # The per-target check uses `Integration.reason`, which matches upstream's
+      # 6-level `check_integration` (same-commit / ancestor / no-added-changes /
+      # trees-match / merge-adds-nothing / patch-id). The local/upstream
       # effective-target selection below is faithful to upstream.
       def integration_reason(
         branch : String,
@@ -320,6 +335,45 @@ module WorkTrees
         end
 
         {target, nil}
+      end
+
+      # Resolve the integration targets for `wt list`'s status column. Mirrors
+      # the local/upstream branching in `integration_reason` so the column's
+      # yes/no answer agrees with the safety path. Ported from integration.rs
+      # `Repository::integration_targets` (stub — implemented in the GREEN step).
+      #
+      # - No upstream / local == upstream: primary = local, no secondary.
+      # - Local strictly behind upstream: primary = upstream (superset).
+      # - Upstream strictly behind local: primary = local (superset).
+      # - Diverged: primary = local, secondary = upstream (both are checked).
+      #
+      # Returns nil when the default branch / refs cannot be resolved.
+      def integration_targets(snapshot : RefSnapshot? = nil) : IntegrationTargets?
+        target = default_branch
+        upstream = snapshot.try(&.upstream_of(target)) || branch_upstream(target)
+        target_sha = snapshot_resolve(snapshot, target)
+
+        primary = target
+        secondary : String? = nil
+        if u = upstream
+          upstream_sha = snapshot_resolve(snapshot, u)
+          if target_sha == upstream_sha
+            # Same commit — single target.
+          elsif ancestor_by_sha?(target_sha, upstream_sha)
+            # Local strictly behind upstream — upstream is the superset.
+            primary = u
+          elsif ancestor_by_sha?(upstream_sha, target_sha)
+            # Upstream strictly behind local — local is the superset.
+          else
+            # Diverged — check both.
+            secondary = u
+          end
+        end
+
+        IntegrationTargets.new(primary, secondary)
+      rescue CmdError
+        # A ref failed to resolve (mirrors upstream's `.ok()?`).
+        nil
       end
 
       # Check whether `base_sha` is an ancestor of `head_sha`.

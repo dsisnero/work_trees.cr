@@ -192,6 +192,64 @@ describe WorkTrees::Git::Repository do
   end
 end
 
+describe WorkTrees::Git::Repository do
+  describe "#integration_targets" do
+    it "returns the default branch as primary with no secondary when it has no upstream" do
+      TestRepo.with do |_dir, repo|
+        targets = repo.integration_targets
+        targets.should_not be_nil
+        targets.not_nil!.primary.should eq("main")
+        targets.not_nil!.secondary.should be_nil
+      end
+    end
+
+    it "returns the upstream as primary when the local target is strictly behind it" do
+      TestRepo.with do |dir, repo|
+        c1 = TestRepo.git(dir, "rev-parse", "HEAD")
+        remote = "#{dir}-remote.git"
+        begin
+          TestRepo.git(dir, "init", "-q", "--bare", remote)
+          TestRepo.git(dir, "remote", "add", "origin", remote)
+          TestRepo.git(dir, "push", "-q", "-u", "origin", "main")
+          TestRepo.git(dir, "commit", "--allow-empty", "-q", "-m", "upstream advances")
+          TestRepo.git(dir, "push", "-q", "origin", "main")
+          TestRepo.git(dir, "reset", "-q", "--hard", c1)
+
+          targets = repo.integration_targets
+          targets.should_not be_nil
+          targets.not_nil!.primary.should eq("origin/main")
+          targets.not_nil!.secondary.should be_nil
+        ensure
+          FileUtils.rm_rf(remote) rescue nil
+        end
+      end
+    end
+
+    it "returns both targets when local and upstream have diverged" do
+      TestRepo.with do |dir, repo|
+        c1 = TestRepo.git(dir, "rev-parse", "HEAD")
+        remote = "#{dir}-remote.git"
+        begin
+          TestRepo.git(dir, "init", "-q", "--bare", remote)
+          TestRepo.git(dir, "remote", "add", "origin", remote)
+          TestRepo.git(dir, "push", "-q", "-u", "origin", "main")
+          TestRepo.git(dir, "commit", "--allow-empty", "-q", "-m", "upstream side")
+          TestRepo.git(dir, "push", "-q", "origin", "main")
+          TestRepo.git(dir, "reset", "-q", "--hard", c1)
+          TestRepo.git(dir, "commit", "--allow-empty", "-q", "-m", "local side")
+
+          targets = repo.integration_targets
+          targets.should_not be_nil
+          targets.not_nil!.primary.should eq("main")
+          targets.not_nil!.secondary.should eq("origin/main")
+        ensure
+          FileUtils.rm_rf(remote) rescue nil
+        end
+      end
+    end
+  end
+end
+
 # Build the patch-id cap topology via a single `git fast-import` stream — fast
 # even at N=500, where one `git commit` per pad would dominate. Ported from
 # integration.rs patch_id_cap_tests `build`.
