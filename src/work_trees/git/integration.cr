@@ -4,11 +4,14 @@
 # Checks whether a branch is fully integrated (merged) into a target branch.
 # Used by 'remove' to safely delete branches and by 'merge' to detect completion.
 #
-# Detection levels (ordered by cost, cheapest first):
-#   1. SameCommit — identical HEAD SHAs
-#   2. Ancestor — merge-base --is-ancestor check
-#   3. TreeMatch — identical tree SHAs
-#   4. NoDiff — empty diff between branches
+# Detection levels (ordered by cost, cheapest first), matching upstream
+# `check_integration` priority:
+#   1. SameCommit       — identical HEAD SHAs
+#   2. Ancestor         — merge-base --is-ancestor check
+#   3. NoAddedChanges   — empty three-dot diff (no files beyond merge-base)
+#   4. TreesMatch       — identical tree SHAs
+#   5. MergeAddsNothing — merging branch into target would not change its tree
+#   6. PatchIdMatch     — branch's squashed diff matches a single target commit
 
 require "./repository"
 require "./ref_snapshot"
@@ -16,20 +19,41 @@ require "./ref_snapshot"
 module WorkTrees
   module Git
     module Integration
-      # Reason why a branch is considered integrated.
+      # Reason why a branch is considered integrated. Ported from
+      # integration.rs `IntegrationReason` (priority order, cheapest first).
       enum Reason
-        SameCommit
-        Ancestor
-        TreeMatch
-        NoDiff
+        SameCommit       # Branch HEAD is literally the same commit as target.
+        Ancestor         # Branch HEAD is an ancestor of target.
+        NoAddedChanges   # Three-dot diff (target...branch) shows no files.
+        TreesMatch       # Branch tree SHA equals target tree SHA.
+        MergeAddsNothing # Merging branch into target would not change its tree.
+        PatchIdMatch     # Branch's squashed diff matches a single target commit.
 
+        # Human-readable phrase expecting the target name to follow
+        # (e.g. "same commit as" + "main"). Ported from
+        # integration.rs `IntegrationReason::description`.
         def to_s(io : IO) : Nil
           case self
-          in .same_commit? then io << "same commit"
-          in .ancestor?    then io << "ancestor"
-          in .tree_match?  then io << "identical tree"
-          in .no_diff?     then io << "no diff"
+          in .same_commit?        then io << "same commit as"
+          in .ancestor?           then io << "ancestor of"
+          in .no_added_changes?   then io << "no added changes on"
+          in .trees_match?        then io << "tree matches"
+          in .merge_adds_nothing? then io << "all changes in"
+          in .patch_id_match?     then io << "all changes in"
           end
+        end
+      end
+
+      # Result of the combined merge-tree + patch-id integration probe.
+      # Ported from integration.rs `MergeProbeResult`.
+      struct MergeProbeResult
+        # Whether merging the branch into target would change target's tree.
+        getter? would_merge_add : Bool
+        # Whether patch-id matching found the branch's squashed diff in a
+        # target commit (only meaningful when merge-tree conflicted).
+        getter? patch_id_match : Bool
+
+        def initialize(@would_merge_add : Bool, @patch_id_match : Bool)
         end
       end
 
@@ -53,15 +77,20 @@ module WorkTrees
           return Reason::Ancestor
         end
 
-        # Level 3: Tree match
-        if trees_match?(repo, branch, target)
-          return Reason::TreeMatch
+        # Level 3: No added changes (empty three-dot diff)
+        if no_diff?(repo, branch, target)
+          return Reason::NoAddedChanges
         end
 
-        # Level 4: Empty diff
-        if no_diff?(repo, branch, target)
-          return Reason::NoDiff
+        # Level 4: Tree match
+        if trees_match?(repo, branch, target)
+          return Reason::TreesMatch
         end
+
+        # Levels 5+6: merge-tree simulation, with patch-id squash fallback.
+        probe = merge_probe(repo, branch, target)
+        return Reason::MergeAddsNothing unless probe.would_merge_add?
+        return Reason::PatchIdMatch if probe.patch_id_match?
 
         nil
       end
@@ -95,6 +124,63 @@ module WorkTrees
       # Check if diff between branches is empty.
       private def self.no_diff?(repo, branch, target) : Bool
         repo.run_command_check(["diff", "--quiet", "#{target}...#{branch}"])
+      end
+
+      # Combined merge-tree + patch-id integration probe.
+      # Ported from integration.rs `merge_integration_probe`.
+      private def self.merge_probe(repo, branch, target) : MergeProbeResult
+        # Orphan branches (no common ancestor) can't be merge-tree simulated
+        # (git refuses to merge unrelated histories) and always have unique
+        # changes.
+        if merge_base(repo, target, branch).nil?
+          return MergeProbeResult.new(would_merge_add: true, patch_id_match: false)
+        end
+
+        case would_merge_add_to_target(repo, branch, target)
+        when false
+          MergeProbeResult.new(would_merge_add: false, patch_id_match: false)
+        when true
+          MergeProbeResult.new(would_merge_add: true, patch_id_match: false)
+        else
+          # merge-tree conflicted (or errored). The patch-id squash fallback is
+          # ported in a later cycle; conservatively report not integrated.
+          MergeProbeResult.new(would_merge_add: true, patch_id_match: false)
+        end
+      end
+
+      # Check whether merging `branch` into `target` would add anything (i.e.
+      # change target's tree). Ported from integration.rs
+      # `would_merge_add_to_target`.
+      #
+      # Returns `true`/`false` on a clean merge, or `nil` when merge-tree
+      # conflicts (exit 1) or errors — the caller treats `nil` conservatively.
+      private def self.would_merge_add_to_target(repo, branch, target) : Bool?
+        result = Cmd.new("git")
+          .args(["merge-tree", "--write-tree", target, branch])
+          .current_dir(repo.discovery_path)
+          .run
+        # Exit codes: 0 = clean merge, 1 = conflicts, 128+ = error.
+        return nil if result.exit_code == 1
+        return nil unless result.success?
+
+        merged_tree = result.stdout.lines.first?.try(&.strip)
+        return nil if merged_tree.nil? || merged_tree.empty?
+
+        target_tree = tree_sha(repo, target)
+        return nil if target_tree.nil?
+
+        merged_tree != target_tree
+      end
+
+      # Resolve the merge-base of two refs, or nil when there is no common
+      # ancestor (or the lookup fails).
+      private def self.merge_base(repo, ref1, ref2) : String?
+        result = Cmd.new("git")
+          .args(["merge-base", ref1, ref2])
+          .current_dir(repo.discovery_path)
+          .run
+        return nil unless result.success?
+        result.stdout.strip.presence
       end
     end
 

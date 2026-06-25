@@ -54,6 +54,32 @@ describe WorkTrees::Git::Integration do
         reason.should be_nil
       end
     end
+
+    # Squash-merge where the target advanced with changes to *other* files:
+    # merging the branch into the target would not change the target's tree, so
+    # merge-tree reports it adds nothing (MergeAddsNothing). The cheaper levels
+    # (same-commit / ancestor / no-added-changes / trees-match) all miss it.
+    it "reports MergeAddsNothing when merging the branch would not change the target tree" do
+      TestRepo.with do |dir, repo|
+        File.write(File.join(dir, "a.txt"), "a")
+        TestRepo.git(dir, "add", "a.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "base")
+
+        TestRepo.git(dir, "checkout", "-q", "-b", "feat")
+        File.write(File.join(dir, "b.txt"), "b")
+        TestRepo.git(dir, "add", "b.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "feat adds b")
+
+        TestRepo.git(dir, "checkout", "-q", "main")
+        File.write(File.join(dir, "b.txt"), "b")
+        File.write(File.join(dir, "c.txt"), "c")
+        TestRepo.git(dir, "add", "b.txt", "c.txt")
+        TestRepo.git(dir, "commit", "-q", "-m", "squash feat + c")
+
+        reason = WorkTrees::Git::Integration.reason(repo, "feat", "main")
+        reason.should eq(WorkTrees::Git::Integration::Reason::MergeAddsNothing)
+      end
+    end
   end
 end
 
