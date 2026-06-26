@@ -54,6 +54,12 @@
 - [x] RefSnapshot + ShaCache (branch inventory, immutable ref capture, SHA-keyed cache)
 - [x] GitRemoteUrl (HTTPS/SSH/git@ parsing, forge detection, nested GitLab groups)
 - [x] Recovery module (backup paths, staged fallback, cleanup results)
+- [x] `Git::Parse` module (`parse_porcelain_z`, `parse_untracked_files`) ported from
+      `git/parse.rs` with all 14 upstream unit tests — NUL-separated `git status
+      --porcelain -z` parsing with rename/copy old-path handling and spaces-in-path
+      support. FOLLOW-UP: rewire the list status untracked detection (currently
+      line-based `--porcelain` in `cli.cr`) and relocate/copy-ignored overlap detection
+      to consume these (upstream uses them in `repository_ext.rs`)
 
 ---
 
