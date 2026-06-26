@@ -80,6 +80,14 @@
 - [x] Column layout (proportional width allocation, lipgloss StyleTable)
 - [x] List render module (compact numbers K/C/∞, diff display, placeholder symbols)
 - [x] ListItem model (JSON::Serializable), JsonOutput types, DisplayFields, ListData.statusline
+- [x] `MainState` is now a tagged union (`abstract struct` + variants) faithful to
+      upstream `MainState::Integrated(IntegrationReason)`: `Integrated` carries a
+      `Git::Integration::Reason` and `MainState#integration_reason` returns it (ported
+      `test_main_state_integration_reason`). Symbols / `styled` / `as_json_str` /
+      `from_integration_and_counts` behavior preserved; the duplicate
+      `List::IntegrationReason` enum was removed (now uses the canonical
+      `Git::Integration::Reason`). `build_main_state` threads the reason, and
+      `wt list --format=json` emits `integration_reason` (kebab-case via `Reason#json_str`)
 
 ### 1.3 `wktrees remove` ✅
 - [x] --force, --force-delete, --no-delete-branch
@@ -123,9 +131,10 @@
       → local; local behind upstream → upstream; upstream behind local → local;
       diverged → local + upstream). Optional `RefSnapshot` with direct-git fallback;
       `rescue CmdError → nil` mirrors upstream's `.ok()?`. Harness-tested (no-upstream
-      / behind / diverged). Library method; `wt list` still computes the column inline
-      against the single default branch — wiring (with `MainState#integration_reason`)
-      is a follow-up
+      / behind / diverged). Library method; `wt list` populates `main_state` /
+      `integration_reason` against the single default branch — consuming
+      `integration_targets`' two-target (diverged) OR resolution in the column is a
+      follow-up
 - [x] `remove_worktree_with_cleanup` + `RemovalOutput` ported: fsmonitor-stop (best
       effort) → fast-path trash staging (fallback `git worktree remove`) → optional
       `delete_branch_if_safe`; `branch_result` captures the deletion result-or-error
@@ -256,7 +265,7 @@ alt-c create, alt-r remove, persistent SHA-keyed disk cache (PreviewCache module
 | D5 | CLI Name | Binary renamed to `wktrees` (shorter to type); module namespace is `WorkTrees` |
 | D6 | Copy-ignored perf | Plain recursive copy; no COW/reflink, thread pool, TTY spinner, or priority lowering |
 | D7 | Project hooks model | Flat `Hash(name→command)` per section; no ordered append/duplicate-name support; upstream's `HooksConfig` fold semantics simplified: post-create folds into pre-start, pre-start wins on collision |
-| D8 | Integration check perf | `Integration.reason` ports all 6 upstream levels (incl. MergeAddsNothing + PatchIdMatch). Remaining gaps are perf-only: no SHA-keyed merge-probe cache, and patch-id is computed by capturing the diff and feeding it to `git patch-id` via stdin rather than an OS pipe (behaviourally identical). The `wt list` `MainState#integration_reason` column still returns a stub and is tracked separately |
+| D8 | Integration check perf | `Integration.reason` ports all 6 upstream levels (incl. MergeAddsNothing + PatchIdMatch). Remaining gaps are perf-only: no SHA-keyed merge-probe cache, and patch-id is computed by capturing the diff and feeding it to `git patch-id` via stdin rather than an OS pipe (behaviourally identical) |
 
 ---
 

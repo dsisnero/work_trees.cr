@@ -7,6 +7,7 @@
 # - statusline_segment.rs → StatuslineSegment
 
 require "colorize"
+require "../git/integration"
 
 module WorkTrees
   module List
@@ -47,52 +48,66 @@ module WorkTrees
     end
 
     # ---------------------------------------------------------------
-    # IntegrationReason — how content reached the default branch
-    # ---------------------------------------------------------------
-    enum IntegrationReason
-      SameCommit
-      Ancestor
-      TreesMatch
-      NoAddedChanges
-      MergeAddsNothing
-      PatchIdMatch
-    end
-
-    # ---------------------------------------------------------------
     # MainState — default branch relationship state
+    #
+    # Ported from state.rs `MainState`. `Integrated` carries the
+    # `Git::Integration::Reason` that explains how the content was integrated.
     #
     # Priority order:
     #   IsMain > Orphan > WouldConflict > Empty > SameCommit >
     #   Integrated > Diverged > Ahead > Behind > None
     # ---------------------------------------------------------------
-    enum MainState
-      None          # Normal working branch (up-to-date)
-      IsMain        # This IS the main worktree
-      WouldConflict # Merge-tree conflicts with default branch
-      Empty         # Same commit as default AND clean working tree
-      SameCommit    # Same commit as default with uncommitted changes
-      Integrated    # Content is in default branch via different history
-      Orphan        # No common ancestor with default branch
-      Diverged      # Both ahead and behind default branch
-      Ahead         # Has commits default branch doesn't have
-      Behind        # Missing commits from default branch
+    abstract struct MainState
+      struct None < MainState; end # Normal working branch (up-to-date)
 
-      def integration_reason : IntegrationReason?
+      struct IsMain < MainState; end # This IS the main worktree
+
+      struct WouldConflict < MainState; end # Merge-tree conflicts with default
+
+      struct Empty < MainState; end # Same commit as default AND clean
+
+      struct SameCommit < MainState; end # Same commit as default, but dirty
+
+      # Content is integrated into the default branch via different history;
+      # carries the integration reason.
+      struct Integrated < MainState
+        getter reason : Git::Integration::Reason
+
+        def initialize(@reason : Git::Integration::Reason)
+        end
+
+        def integration_reason : Git::Integration::Reason?
+          @reason
+        end
+      end
+
+      struct Orphan < MainState; end # No common ancestor with default
+
+      struct Diverged < MainState; end # Both ahead and behind default
+
+      struct Ahead < MainState; end # Has commits default doesn't have
+
+      struct Behind < MainState; end # Missing commits from default
+
+      # Integration reason for integrated states, nil otherwise.
+      def integration_reason : Git::Integration::Reason?
         nil
       end
 
+      # Single-character status symbol for the Main column.
       def to_s(io : IO) : Nil
         io << case self
-        in .none?           then ""
-        in .is_main?        then "^"
-        in .would_conflict? then "✗"
-        in .empty?          then "_"
-        in .same_commit?    then "–" # en-dash U+2013
-        in .integrated?     then "⊂"
-        in .orphan?         then "∅" # U+2205 empty set
-        in .diverged?       then "↕"
-        in .ahead?          then "↑"
-        in .behind?         then "↓"
+        when None          then ""
+        when IsMain        then "^"
+        when WouldConflict then "✗"
+        when Empty         then "_"
+        when SameCommit    then "–" # en-dash U+2013
+        when Integrated    then "⊂"
+        when Orphan        then "∅" # U+2205 empty set
+        when Diverged      then "↕"
+        when Ahead         then "↑"
+        when Behind        then "↓"
+        else                    ""
         end
       end
 
@@ -104,9 +119,9 @@ module WorkTrees
 
       # Returns styled symbol with appropriate color, or nil for None.
       def styled : String?
-        return nil if none?
+        return nil if is_a?(None)
         s = display
-        if would_conflict?
+        if is_a?(WouldConflict)
           s.colorize.yellow.to_s
         else
           s.colorize.dim.to_s
@@ -127,23 +142,21 @@ module WorkTrees
         ahead : Int32,
         behind : Int32,
       ) : MainState
-        return IsMain if is_main
-        return Orphan if is_orphan
-        return WouldConflict if would_conflict
+        return IsMain.new if is_main
+        return Orphan.new if is_orphan
+        return WouldConflict.new if would_conflict
 
         if state = integration
           return state
         end
 
-        if is_same_commit_dirty
-          return SameCommit
-        end
+        return SameCommit.new if is_same_commit_dirty
 
         case {ahead, behind}
-        when {0, 0} then None
-        when {_, 0} then Ahead
-        when {0, _} then Behind
-        else             Diverged
+        when {0, 0} then None.new
+        when {_, 0} then Ahead.new
+        when {0, _} then Behind.new
+        else             Diverged.new
         end
       end
     end
@@ -248,7 +261,7 @@ module WorkTrees
     # Tier 1: IsMain. Resolves immediately from metadata.
     def self.tier_is_main(is_main : Bool) : {Tier, MainState?}
       if is_main
-        {Tier::Fired, MainState::IsMain}
+        {Tier::Fired, MainState::IsMain.new}
       else
         {Tier::RuledOut, nil}
       end
@@ -257,7 +270,7 @@ module WorkTrees
     # Tier 2: Orphan. Requires is_orphan to be loaded.
     def self.tier_orphan(is_orphan : Bool?) : {Tier, MainState?}
       case is_orphan
-      when true  then {Tier::Fired, MainState::Orphan}
+      when true  then {Tier::Fired, MainState::Orphan.new}
       when false then {Tier::RuledOut, nil}
       else            {Tier::Wait, nil}
       end
@@ -283,21 +296,21 @@ module WorkTrees
       case has_working_tree_conflicts
       in .conflicts?
         # Working-tree probe shows dirty conflict → fire (authoritative)
-        {Tier::Fired, MainState::WouldConflict}
+        {Tier::Fired, MainState::WouldConflict.new}
       in .no_conflicts?
         # Working-tree probe shows dirty no-conflict → rule out (authoritative)
         {Tier::RuledOut, nil}
       in .clean?
         # Working tree ran and is clean — fall back to HEAD probe
         case has_merge_tree_conflicts
-        when true  then {Tier::Fired, MainState::WouldConflict}
+        when true  then {Tier::Fired, MainState::WouldConflict.new}
         when false then {Tier::RuledOut, nil}
         else            {Tier::RuledOut, nil}
         end
       in .not_run?
         # Working tree not probed — consult HEAD probe only
         case has_merge_tree_conflicts
-        when true  then {Tier::Fired, MainState::WouldConflict}
+        when true  then {Tier::Fired, MainState::WouldConflict.new}
         when false then {Tier::Wait, nil}
         else            {Tier::Wait, nil}
         end

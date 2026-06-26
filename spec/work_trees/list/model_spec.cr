@@ -69,136 +69,150 @@ module WorkTrees::List
   describe MainState do
     describe "#display" do
       it "returns empty for None" do
-        MainState::None.display.should eq("")
+        MainState::None.new.display.should eq("")
       end
 
       it "returns ^ for IsMain" do
-        MainState::IsMain.display.should eq("^")
+        MainState::IsMain.new.display.should eq("^")
       end
 
       it "returns ✗ for WouldConflict" do
-        MainState::WouldConflict.display.should eq("✗")
+        MainState::WouldConflict.new.display.should eq("✗")
       end
 
       it "returns _ for Empty" do
-        MainState::Empty.display.should eq("_")
+        MainState::Empty.new.display.should eq("_")
       end
 
       it "returns en-dash for SameCommit" do
-        MainState::SameCommit.display.should eq("–")
+        MainState::SameCommit.new.display.should eq("–")
       end
 
       it "returns subset for Integrated" do
-        MainState::Integrated.display.should eq("⊂")
+        MainState::Integrated.new(WorkTrees::Git::Integration::Reason::Ancestor).display.should eq("⊂")
       end
 
       it "returns empty set for Orphan" do
-        MainState::Orphan.display.should eq("∅")
+        MainState::Orphan.new.display.should eq("∅")
       end
 
       it "returns up-down for Diverged" do
-        MainState::Diverged.display.should eq("↕")
+        MainState::Diverged.new.display.should eq("↕")
       end
 
       it "returns up arrow for Ahead" do
-        MainState::Ahead.display.should eq("↑")
+        MainState::Ahead.new.display.should eq("↑")
       end
 
       it "returns down arrow for Behind" do
-        MainState::Behind.display.should eq("↓")
+        MainState::Behind.new.display.should eq("↓")
       end
     end
 
     describe "#styled" do
       it "returns nil for None" do
-        MainState::None.styled.should be_nil
+        MainState::None.new.styled.should be_nil
       end
 
       it "returns yellow for WouldConflict" do
-        MainState::WouldConflict.styled.should_not be_nil
+        MainState::WouldConflict.new.styled.should_not be_nil
       end
 
       it "returns dimmed for IsMain" do
-        MainState::IsMain.styled.should_not be_nil
+        MainState::IsMain.new.styled.should_not be_nil
       end
 
       it "returns dimmed for Ahead" do
-        MainState::Ahead.styled.should_not be_nil
+        MainState::Ahead.new.styled.should_not be_nil
       end
 
       it "returns dimmed for Orphan" do
-        MainState::Orphan.styled.should_not be_nil
+        MainState::Orphan.new.styled.should_not be_nil
       end
     end
 
     describe "#as_json_str" do
       it "returns nil for None" do
-        MainState::None.as_json_str.should be_nil
+        MainState::None.new.as_json_str.should be_nil
       end
 
       it "returns display for non-None" do
-        MainState::IsMain.as_json_str.should eq("^")
-        MainState::Diverged.as_json_str.should eq("↕")
+        MainState::IsMain.new.as_json_str.should eq("^")
+        MainState::Diverged.new.as_json_str.should eq("↕")
       end
     end
 
     describe "#integration_reason" do
       it "returns nil for non-Integrated states" do
-        MainState::None.integration_reason.should be_nil
-        MainState::IsMain.integration_reason.should be_nil
-        MainState::WouldConflict.integration_reason.should be_nil
-        MainState::Empty.integration_reason.should be_nil
-        MainState::SameCommit.integration_reason.should be_nil
-        MainState::Diverged.integration_reason.should be_nil
-        MainState::Ahead.integration_reason.should be_nil
-        MainState::Behind.integration_reason.should be_nil
+        MainState::None.new.integration_reason.should be_nil
+        MainState::IsMain.new.integration_reason.should be_nil
+        MainState::WouldConflict.new.integration_reason.should be_nil
+        MainState::Empty.new.integration_reason.should be_nil
+        MainState::SameCommit.new.integration_reason.should be_nil
+        MainState::Diverged.new.integration_reason.should be_nil
+        MainState::Ahead.new.integration_reason.should be_nil
+        MainState::Behind.new.integration_reason.should be_nil
+      end
+
+      # Ported from state.rs::test_main_state_integration_reason.
+      it "returns the carried reason for Integrated states" do
+        MainState::Integrated.new(WorkTrees::Git::Integration::Reason::Ancestor)
+          .integration_reason.should eq(WorkTrees::Git::Integration::Reason::Ancestor)
+        MainState::Integrated.new(WorkTrees::Git::Integration::Reason::TreesMatch)
+          .integration_reason.should eq(WorkTrees::Git::Integration::Reason::TreesMatch)
+        MainState::Integrated.new(WorkTrees::Git::Integration::Reason::NoAddedChanges)
+          .integration_reason.should eq(WorkTrees::Git::Integration::Reason::NoAddedChanges)
+        MainState::Integrated.new(WorkTrees::Git::Integration::Reason::MergeAddsNothing)
+          .integration_reason.should eq(WorkTrees::Git::Integration::Reason::MergeAddsNothing)
+        MainState::Integrated.new(WorkTrees::Git::Integration::Reason::PatchIdMatch)
+          .integration_reason.should eq(WorkTrees::Git::Integration::Reason::PatchIdMatch)
       end
     end
 
     describe ".from_integration_and_counts" do
       it "prioritizes IsMain over everything" do
         result = MainState.from_integration_and_counts(true, true, nil, false, true, 5, 3)
-        result.should eq(MainState::IsMain)
+        result.should eq(MainState::IsMain.new)
       end
 
       it "prioritizes Orphan over WouldConflict" do
         result = MainState.from_integration_and_counts(false, true, nil, false, true, 0, 0)
-        result.should eq(MainState::Orphan)
+        result.should eq(MainState::Orphan.new)
       end
 
       it "returns WouldConflict when not orphan" do
         result = MainState.from_integration_and_counts(false, true, nil, false, false, 5, 3)
-        result.should eq(MainState::WouldConflict)
+        result.should eq(MainState::WouldConflict.new)
       end
 
       it "returns Empty from integration state" do
-        result = MainState.from_integration_and_counts(false, false, MainState::Empty, false, false, 0, 0)
-        result.should eq(MainState::Empty)
+        result = MainState.from_integration_and_counts(false, false, MainState::Empty.new, false, false, 0, 0)
+        result.should eq(MainState::Empty.new)
       end
 
       it "returns SameCommit via dirty flag" do
         result = MainState.from_integration_and_counts(false, false, nil, true, false, 0, 0)
-        result.should eq(MainState::SameCommit)
+        result.should eq(MainState::SameCommit.new)
       end
 
       it "returns Diverged when both ahead and behind" do
         result = MainState.from_integration_and_counts(false, false, nil, false, false, 3, 2)
-        result.should eq(MainState::Diverged)
+        result.should eq(MainState::Diverged.new)
       end
 
       it "returns Ahead only" do
         result = MainState.from_integration_and_counts(false, false, nil, false, false, 3, 0)
-        result.should eq(MainState::Ahead)
+        result.should eq(MainState::Ahead.new)
       end
 
       it "returns Behind only" do
         result = MainState.from_integration_and_counts(false, false, nil, false, false, 0, 2)
-        result.should eq(MainState::Behind)
+        result.should eq(MainState::Behind.new)
       end
 
       it "returns None when in sync" do
         result = MainState.from_integration_and_counts(false, false, nil, false, false, 0, 0)
-        result.should eq(MainState::None)
+        result.should eq(MainState::None.new)
       end
     end
   end
@@ -286,7 +300,7 @@ module WorkTrees::List
       it "fires for true" do
         tier, state = List.tier_is_main(true)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::IsMain)
+        state.should eq(MainState::IsMain.new)
       end
 
       it "rules out for false" do
@@ -300,7 +314,7 @@ module WorkTrees::List
       it "fires for Some(true)" do
         tier, state = List.tier_orphan(true)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::Orphan)
+        state.should eq(MainState::Orphan.new)
       end
 
       it "rules out for Some(false)" do
@@ -320,13 +334,13 @@ module WorkTrees::List
       it "fires on HEAD conflict even without WT probe" do
         tier, state = List.tier_would_conflict(true, WorkingTreeConflictProbe::NotRun)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::WouldConflict)
+        state.should eq(MainState::WouldConflict.new)
       end
 
       it "fires on dirty-tree conflict without HEAD probe" do
         tier, state = List.tier_would_conflict(nil, WorkingTreeConflictProbe::Conflicts)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::WouldConflict)
+        state.should eq(MainState::WouldConflict.new)
       end
 
       it "rules out when both probes say no conflict" do
@@ -376,28 +390,28 @@ module WorkTrees::List
         counts = AheadBehind.new(ahead: 0, behind: 0)
         tier, state = List.tier_integration_or_counts(counts, true, nil)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::None)
+        state.should eq(MainState::None.new)
       end
 
       it "fires SameCommit for in-sync dirty" do
         counts = AheadBehind.new(ahead: 0, behind: 0)
         tier, state = List.tier_integration_or_counts(counts, false, nil)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::SameCommit)
+        state.should eq(MainState::SameCommit.new)
       end
 
       it "fires Ahead" do
         counts = AheadBehind.new(ahead: 3, behind: 0)
         tier, state = List.tier_integration_or_counts(counts, true, nil)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::Ahead)
+        state.should eq(MainState::Ahead.new)
       end
 
       it "fires Diverged" do
         counts = AheadBehind.new(ahead: 3, behind: 2)
         tier, state = List.tier_integration_or_counts(counts, true, nil)
         tier.should eq(Tier::Fired)
-        state.should eq(MainState::Diverged)
+        state.should eq(MainState::Diverged.new)
       end
     end
   end
@@ -456,7 +470,7 @@ module WorkTrees::List
     it "render_with_mask shows symbols when loaded, placeholder for unloaded gates" do
       ss = StatusSymbols.new
       ss.working_tree = WorkingTreeStatus.new(staged: true)
-      ss.main_state = MainState::Ahead
+      ss.main_state = MainState::Ahead.new
       ss.upstream_divergence = Divergence::InSync
       ss.operation_state = OperationState::None
       output = ss.render_with_mask
@@ -466,7 +480,7 @@ module WorkTrees::List
     it "format_compact shows only visible symbols" do
       ss = StatusSymbols.new
       ss.working_tree = WorkingTreeStatus.new(staged: true)
-      ss.main_state = MainState::Ahead
+      ss.main_state = MainState::Ahead.new
       output = ss.format_compact
       output.strip.should_not eq("")
     end

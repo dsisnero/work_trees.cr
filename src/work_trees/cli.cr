@@ -271,6 +271,9 @@ module WorkTrees
 
               if ms = symbols.main_state
                 json.field "main_state", ms.display
+                if ir = ms.integration_reason
+                  json.field "integration_reason", ir.json_str
+                end
               end
 
               json.field "ahead", ahead_behind.ahead
@@ -509,7 +512,7 @@ module WorkTrees
       ahead_behind = List::AheadBehind.new(ahead: ahead, behind: behind)
 
       if branch == default_branch
-        symbols.main_state = List::MainState::IsMain
+        symbols.main_state = List::MainState::IsMain.new
         return ahead_behind
       end
 
@@ -538,23 +541,23 @@ module WorkTrees
 
       # Determine main state using priority chain
       if is_orphan
-        symbols.main_state = List::MainState::Orphan
+        symbols.main_state = List::MainState::Orphan.new
       elsif integration_reason
-        symbols.main_state = List::MainState::Integrated
+        symbols.main_state = List::MainState::Integrated.new(integration_reason)
       elsif is_same_commit
         if clean_working_tree?(wt_path)
-          symbols.main_state = List::MainState::Empty
+          symbols.main_state = List::MainState::Empty.new
         else
-          symbols.main_state = List::MainState::SameCommit
+          symbols.main_state = List::MainState::SameCommit.new
         end
       elsif ahead > 0 && behind > 0
-        symbols.main_state = List::MainState::Diverged
+        symbols.main_state = List::MainState::Diverged.new
       elsif ahead > 0
-        symbols.main_state = List::MainState::Ahead
+        symbols.main_state = List::MainState::Ahead.new
       elsif behind > 0
-        symbols.main_state = List::MainState::Behind
+        symbols.main_state = List::MainState::Behind.new
       else
-        symbols.main_state = List::MainState::None
+        symbols.main_state = List::MainState::None.new
       end
 
       ahead_behind
