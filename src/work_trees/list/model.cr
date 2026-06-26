@@ -159,6 +159,15 @@ module WorkTrees
         else             Diverged.new
         end
       end
+
+      # Compute the integrated MainState for `branch` relative to `target`, or
+      # nil when the branch is not integrated. Uses `Repository#integration_reason`
+      # so the upstream/local effective-target substitution is honoured (a branch
+      # merged only into the target's upstream still counts as integrated).
+      def self.integration_for(repo : Git::Repository, branch : String, target : String) : MainState?
+        _effective, reason = repo.integration_reason(branch, target)
+        reason ? Integrated.new(reason) : nil
+      end
     end
 
     # ---------------------------------------------------------------

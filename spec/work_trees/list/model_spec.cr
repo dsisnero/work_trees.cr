@@ -215,6 +215,54 @@ module WorkTrees::List
         result.should eq(MainState::None.new)
       end
     end
+
+    describe ".integration_for" do
+      it "returns Integrated with the reason when the branch is integrated into the target" do
+        TestRepo.with do |dir, repo|
+          TestRepo.git(dir, "branch", "topic")
+          state = MainState.integration_for(repo, "topic", "main")
+          state.should be_a(MainState::Integrated)
+          state.as(MainState::Integrated).reason
+            .should eq(WorkTrees::Git::Integration::Reason::SameCommit)
+        end
+      end
+
+      it "returns nil when the branch is not integrated" do
+        TestRepo.with do |dir, repo|
+          TestRepo.git(dir, "checkout", "-q", "-b", "topic")
+          File.write(File.join(dir, "t.txt"), "x")
+          TestRepo.git(dir, "add", "t.txt")
+          TestRepo.git(dir, "commit", "-q", "-m", "work")
+          TestRepo.git(dir, "checkout", "-q", "main")
+          MainState.integration_for(repo, "topic", "main").should be_nil
+        end
+      end
+
+      # The column gains upstream/local OR detection: a branch merged only into
+      # the target's upstream is reported integrated (via integration_reason's
+      # effective-target substitution), which the old single-target check missed.
+      it "reports Integrated for a branch merged only into the target's upstream" do
+        TestRepo.with do |dir, repo|
+          c1 = TestRepo.git(dir, "rev-parse", "HEAD")
+          remote = "#{dir}-remote.git"
+          begin
+            TestRepo.git(dir, "init", "-q", "--bare", remote)
+            TestRepo.git(dir, "remote", "add", "origin", remote)
+            TestRepo.git(dir, "push", "-q", "-u", "origin", "main")
+            File.write(File.join(dir, "feature.txt"), "content")
+            TestRepo.git(dir, "add", "feature.txt")
+            TestRepo.git(dir, "commit", "-q", "-m", "second")
+            TestRepo.git(dir, "push", "-q", "origin", "main")
+            TestRepo.git(dir, "branch", "topic")
+            TestRepo.git(dir, "reset", "-q", "--hard", c1)
+
+            MainState.integration_for(repo, "topic", "main").should be_a(MainState::Integrated)
+          ensure
+            FileUtils.rm_rf(remote) rescue nil
+          end
+        end
+      end
+    end
   end
 
   describe WorktreeState do

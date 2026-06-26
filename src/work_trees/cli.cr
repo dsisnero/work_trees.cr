@@ -537,13 +537,13 @@ module WorkTrees
 
       # Check integration status
       repo = Git::Repository.current
-      integration_reason = Git::Integration.reason(repo, branch, default_branch)
+      integration_state = List::MainState.integration_for(repo, branch, default_branch)
 
       # Determine main state using priority chain
       if is_orphan
         symbols.main_state = List::MainState::Orphan.new
-      elsif integration_reason
-        symbols.main_state = List::MainState::Integrated.new(integration_reason)
+      elsif integration_state
+        symbols.main_state = integration_state
       elsif is_same_commit
         if clean_working_tree?(wt_path)
           symbols.main_state = List::MainState::Empty.new

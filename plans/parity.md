@@ -88,6 +88,11 @@
       `List::IntegrationReason` enum was removed (now uses the canonical
       `Git::Integration::Reason`). `build_main_state` threads the reason, and
       `wt list --format=json` emits `integration_reason` (kebab-case via `Reason#json_str`)
+- [x] `MainState.integration_for(repo, branch, target)` computes the integrated
+      state via `Repository#integration_reason`, so the `wt list` status column now
+      honours the upstream/local effective-target OR (a branch merged only into the
+      target's upstream is shown integrated). `build_main_state` consumes it; harness-
+      tested (integrated / not-integrated / upstream-only-merged)
 
 ### 1.3 `wktrees remove` ✅
 - [x] --force, --force-delete, --no-delete-branch
@@ -131,10 +136,10 @@
       → local; local behind upstream → upstream; upstream behind local → local;
       diverged → local + upstream). Optional `RefSnapshot` with direct-git fallback;
       `rescue CmdError → nil` mirrors upstream's `.ok()?`. Harness-tested (no-upstream
-      / behind / diverged). Library method; `wt list` populates `main_state` /
-      `integration_reason` against the single default branch — consuming
-      `integration_targets`' two-target (diverged) OR resolution in the column is a
-      follow-up
+      / behind / diverged). The `wt list` column now honours the upstream/local OR
+      via `integration_reason` (see `MainState.integration_for`); `integration_targets`
+      itself (the explicit primary/secondary struct) remains available for a future
+      collect-task port but is not yet directly consumed
 - [x] `remove_worktree_with_cleanup` + `RemovalOutput` ported: fsmonitor-stop (best
       effort) → fast-path trash staging (fallback `git worktree remove`) → optional
       `delete_branch_if_safe`; `branch_result` captures the deletion result-or-error
