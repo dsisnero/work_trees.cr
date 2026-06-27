@@ -356,6 +356,16 @@ module WorkTrees
     end
 
     # ---------------------------------------------------------------
+    # BranchDiffTotals — line diff vs base branch
+    # ---------------------------------------------------------------
+    struct BranchDiffTotals
+      property diff : Git::LineDiff
+
+      def initialize(@diff : Git::LineDiff)
+      end
+    end
+
+    # ---------------------------------------------------------------
     # UpstreamStatus — remote tracking info
     # ---------------------------------------------------------------
     struct UpstreamStatus
