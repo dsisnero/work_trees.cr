@@ -263,7 +263,10 @@ sanitize_for_filename, format_path_for_display with Path.home, expand_home.
 ### 5.10 ✅ Interactive Picker (Phase D complete)
 alt-c create, alt-r remove, persistent SHA-keyed disk cache (PreviewCache module with SHA-256(branch + mode + head_sha) keys). Cache wired into load_preview for instant revisit. → see plans/interactive_picker.md
 
-### 5.11 ❌ Upstream Test Suite (deferred)
+### 5.11 ✅ List Column Layout Algorithm — `src/work_trees/list/layout.cr`
+Responsive column width calculation, priority-based allocation, DiffVariant#symbols, ColumnKind helpers (has_data?, diff_display_config, format_diff_plain, ideal), fit_header, try_allocate, estimate_url_width, build_estimated_widths, allocate_columns_with_priority, calculate_layout_from_basics, calculate_layout_with_width. 42 upstream-parity specs (covering unit tests for allocation, data flags, URL estimation, diff formatting, and integration tests for column ordering/gap rules/narrow terminal behavior).
+
+### 5.12 ❌ Upstream Test Suite (deferred)
 2028 upstream tests not yet ported to Crystal specs.
 
 ---
@@ -280,6 +283,7 @@ alt-c create, alt-r remove, persistent SHA-keyed disk cache (PreviewCache module
 | D6 | Copy-ignored perf | Plain recursive copy; no COW/reflink, thread pool, TTY spinner, or priority lowering |
 | D7 | Project hooks model | Flat `Hash(name→command)` per section; no ordered append/duplicate-name support; upstream's `HooksConfig` fold semantics simplified: post-create folds into pre-start, pre-start wins on collision |
 | D8 | Integration check perf | `Integration.reason` ports all 6 upstream levels (incl. MergeAddsNothing + PatchIdMatch). Remaining gaps are perf-only: no SHA-keyed merge-probe cache, and patch-id is computed by capturing the diff and feeding it to `git patch-id` via stdin rather than an OS pipe (behaviourally identical) |
+| D9 | ColumnKind layout methods | `has_data?`, `diff_display_config`, `format_diff_plain`, `ideal` exposed as module functions (`Layout.has_data?` etc.) because Crystal enums can't have methods added outside their definition file. Same behavior, different call syntax. |
 
 ---
 
@@ -299,6 +303,7 @@ These require major infrastructure, external tools, or are intentionally skipped
 
 ## Implementation Notes
 
+- **2026-06-26**: List column layout parity: `Layout` module ported from `layout.rs` with 42 Crystal specs covering `fit_header`, `try_allocate`, `build_estimated_widths`, `allocate_columns_with_priority`, `calculate_layout_from_basics`, `calculate_layout_with_width`, `DiffVariant#symbols`, `ColumnKind` helpers (`has_data?`, `diff_display_config`, `format_diff_plain`, `ideal`), URL width estimation, column gap rules, narrow terminal handling, Summary/Message expansion caps. Use `Styling.visual_width` (lipgloss) for Unicode width. D9: `ColumnKind` methods exposed as module functions (`Layout.has_data?` etc.) because Crystal enums can't be reopened; `DiffColumnConfig`/`ColumnFormat` use abstract struct pattern instead of Rust enum-with-data. Specs: 999 total (+42 layout, +30 from initial cycle).
 - **2026-05-18**: Codename filter SHA-256 parity verified (all 6 upstream vectors).
 - **2026-05-18**: Crystal enum limitation → class hierarchy for GitError (35 variants).
 - **2026-05-18**: Struct → Class for WorktreeInfo (needed reference semantics).

@@ -59,6 +59,14 @@ module WorkTrees
       Signs
       Arrows         # Simple arrows (↑↓) for commits ahead/behind main
       UpstreamArrows # Double-struck arrows (⇡⇣) for commits ahead/behind remote
+
+      def symbols : NamedTuple(positive: String, negative: String)
+        case self
+        in .signs?           then {positive: "+", negative: "-"}
+        in .arrows?          then {positive: "↑", negative: "↓"}
+        in .upstream_arrows? then {positive: "⇡", negative: "⇣"}
+        end
+      end
     end
 
     # Static metadata describing a column's behavior in both layout and rendering.
