@@ -32,6 +32,42 @@ module WorkTrees::List::Collect
     end
   end
 
+  describe ".first_line" do
+    it "returns first non-empty line" do
+      Task.first_line("line1\nline2\nline3").should eq("line1")
+    end
+
+    it "skips empty leading lines" do
+      Task.first_line("\n\nline2\nline3").should eq("line2")
+    end
+
+    it "returns single line unchanged" do
+      Task.first_line("single line").should eq("single line")
+    end
+
+    it "returns empty string unchanged" do
+      Task.first_line("").should eq("")
+    end
+  end
+
+  describe ".parse_port_from_url" do
+    it "parses port from http URL" do
+      Task.parse_port_from_url("http://localhost:12345").should eq(12345)
+    end
+
+    it "parses port from https URL" do
+      Task.parse_port_from_url("https://example.com:8080/path").should eq(8080)
+    end
+
+    it "returns nil when no port" do
+      Task.parse_port_from_url("http://localhost").should be_nil
+    end
+
+    it "returns nil for malformed URL" do
+      Task.parse_port_from_url("not-a-url").should be_nil
+    end
+  end
+
   describe "Task module" do
     it "defines KIND constant pattern" do
       # Task modules should have a KIND constant

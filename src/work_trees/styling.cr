@@ -280,6 +280,14 @@ module WorkTrees
         @total_width += Styling.visual_width(text)
       end
 
+      # Add a styled text segment (text with embedded ANSI codes).
+      # The visual width is computed from the visible portion only.
+      def push_styled(text : String, style : Lipgloss::Style) : Nil
+        styled = style.render(text)
+        @segments << styled
+        @total_width += Styling.visual_width(text)
+      end
+
       # Total visual width of all segments.
       def width : Int32
         @total_width

@@ -57,6 +57,22 @@ module WorkTrees
       module Task
         extend self
 
+        # Extract the first non-empty line from a string.
+        def first_line(str : String) : String
+          str.lines.find { |line| !line.strip.empty? } || str
+        end
+
+        # Parse port number from a URL string.
+        def parse_port_from_url(url : String) : Int32?
+          stripped = url.starts_with?("https://") ? url[8..] : url.starts_with?("http://") ? url[7..] : nil
+          return nil unless stripped
+          host_port = stripped.split('/').first? || return nil
+          parts = host_port.rpartition(':')
+          return nil if parts[0].empty?
+          port_str = parts[2]
+          port_str.to_i?
+        end
+
         # Maps TaskKind to kebab-case name (shared with drain_messages).
         KIND_NAMES = {
           TaskKind::AheadBehind          => "ahead-behind",
