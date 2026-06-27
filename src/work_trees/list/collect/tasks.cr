@@ -168,7 +168,44 @@ module WorkTrees
           KIND = TaskKind::Upstream
 
           def self.compute(ctx : TaskContext)
-            UpstreamResult.new(ctx.item_idx, List::UpstreamStatus.new)
+            repo = ctx.repo
+            branch = ctx.branch_ref
+
+            # Read upstream remote and branch from git config
+            remote = read_git_config(repo, "branch.#{branch}.remote")
+            merge = read_git_config(repo, "branch.#{branch}.merge")
+
+            return UpstreamResult.new(ctx.item_idx, List::UpstreamStatus.new) unless remote
+
+            if merge
+              # Parse upstream branch name (strip refs/heads/ prefix)
+              upstream = merge.sub("refs/heads/", "")
+              ahead = 0
+              behind = 0
+
+              # Try rev-list for ahead/behind counts
+              result = Cmd.new("git")
+                .args(["rev-list", "--left-right", "--count", "#{branch}...#{remote}/#{upstream}"])
+                .current_dir(repo.discovery_path)
+                .run
+              if result.success?
+                parts = result.stdout.strip.split('\t')
+                ahead = parts[0]?.try(&.to_i?) || 0
+                behind = parts[1]?.try(&.to_i?) || 0
+              end
+
+              UpstreamResult.new(ctx.item_idx, List::UpstreamStatus.new(remote: remote, ahead: ahead, behind: behind))
+            else
+              UpstreamResult.new(ctx.item_idx, List::UpstreamStatus.new(remote: remote))
+            end
+          end
+
+          private def self.read_git_config(repo : Git::Repository, key : String) : String?
+            result = Cmd.new("git")
+              .args(["config", "--get", key])
+              .current_dir(repo.discovery_path)
+              .run
+            result.success? ? result.stdout.strip.presence : nil
           end
         end
 
