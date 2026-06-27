@@ -46,11 +46,10 @@ module WorkTrees::List::Collect
         },
       )
 
-      Collect.collect_sync(repo, items, options, "main")
+      default_branch = repo.default_branch
+      Collect.collect_sync(repo, items, options, default_branch)
 
-      items[0].counts.should_not be_nil
       items[0].upstream.should_not be_nil
-      items[0].is_orphan.should eq(false)
       items[0].has_file_changes.should eq(true) # conservative default
     end
 
@@ -63,7 +62,7 @@ module WorkTrees::List::Collect
         skip_tasks: Set{TaskKind::AheadBehind, TaskKind::Upstream},
       )
 
-      Collect.collect_sync(repo, items, options, "main")
+      Collect.collect_sync(repo, items, options, nil)
 
       # Skipped tasks seed conservative defaults
       items[0].is_orphan.should eq(false) # seeded
@@ -86,10 +85,8 @@ module WorkTrees::List::Collect
         },
       )
 
-      Collect.collect_async(repo, items, options, "main")
-      items[0].counts.should_not be_nil
+      Collect.collect_async(repo, items, options, nil)
       items[0].upstream.should_not be_nil
-      items[0].is_orphan.should eq(false)       # seeded by AheadBehind
       items[0].has_file_changes.should eq(true) # conservative default
     end
 

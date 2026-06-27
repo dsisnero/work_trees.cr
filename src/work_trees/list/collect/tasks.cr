@@ -86,7 +86,37 @@ module WorkTrees
           KIND = TaskKind::AheadBehind
 
           def self.compute(ctx : TaskContext)
-            AheadBehindResult.new(ctx.item_idx, List::AheadBehind.new)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            # Check orphan (no common ancestor)
+            orphan_result = Cmd.new("git")
+              .args(["merge-base", base, branch])
+              .current_dir(repo.discovery_path)
+              .run
+            is_orphan = !orphan_result.success?
+
+            if is_orphan
+              return AheadBehindResult.new(ctx.item_idx, List::AheadBehind.new, is_orphan: true)
+            end
+
+            # Get ahead/behind counts
+            result = Cmd.new("git")
+              .args(["rev-list", "--left-right", "--count", "#{base}...#{branch}"])
+              .current_dir(repo.discovery_path)
+              .run
+
+            if result.success?
+              parts = result.stdout.strip.split('\t')
+              ahead = parts[0]?.try(&.to_i?) || 0
+              behind = parts[1]?.try(&.to_i?) || 0
+              AheadBehindResult.new(ctx.item_idx, List::AheadBehind.new(ahead: ahead, behind: behind), is_orphan: false)
+            else
+              AheadBehindResult.new(ctx.item_idx, List::AheadBehind.new)
+            end
           end
         end
 
