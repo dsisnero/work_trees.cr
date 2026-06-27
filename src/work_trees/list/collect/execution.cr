@@ -52,6 +52,28 @@ module WorkTrees
       module Execution
         extend self
 
+        # Pre-seed main_state on unborn items (no commits) so gate 3 resolves
+        # without needing counts (which would leak {0,0} into JSON).
+        def seed_unborn_main_state(item : ListItem*) : Nil
+          is_main = item.value.worktree_data.try(&.main?) || false
+          item.value.status_symbols.main_state = if is_main
+                                                   MainState::IsMain.new
+                                                 else
+                                                   MainState::None.new
+                                                 end
+        end
+
+        # Pre-seed every gate on a prunable worktree so the only visible
+        # symbol is the metadata prunable marker.
+        def seed_prunable_item(item : ListItem*) : Nil
+          item.value.status_symbols.working_tree = WorkingTreeStatus.new
+          item.value.status_symbols.operation_state = OperationState::None
+          item.value.status_symbols.worktree_state = WorktreeState::Prunable
+          item.value.status_symbols.main_state = MainState::None.new
+          item.value.status_symbols.upstream_divergence = Divergence::None
+          item.value.status_symbols.user_marker = ""
+        end
+
         # Dispatch a task by kind, calling the appropriate Task.compute().
         # Raises "not implemented" for tasks without compute methods yet.
         # ameba:disable Metrics/CyclomaticComplexity

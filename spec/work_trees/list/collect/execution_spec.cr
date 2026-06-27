@@ -27,6 +27,36 @@ module WorkTrees::List::Collect
     end
   end
 
+  describe Execution do
+    describe ".seed_unborn_main_state" do
+      it "sets main_state to IsMain for main worktree" do
+        item = make_wt_item
+        item.worktree_data.not_nil!.main = true
+        Execution.seed_unborn_main_state(pointerof(item))
+        item.status_symbols.main_state.should be_a(MainState::IsMain)
+      end
+
+      it "sets main_state to None for non-main branch" do
+        item = make_wt_item
+        Execution.seed_unborn_main_state(pointerof(item))
+        item.status_symbols.main_state.should be_a(MainState::None)
+      end
+    end
+
+    describe ".seed_prunable_item" do
+      it "sets all status symbols to defaults" do
+        item = make_wt_item
+        Execution.seed_prunable_item(pointerof(item))
+        item.status_symbols.working_tree.should_not be_nil
+        item.status_symbols.operation_state.should eq(OperationState::None)
+        item.status_symbols.worktree_state.should eq(WorktreeState::Prunable)
+        item.status_symbols.main_state.should be_a(MainState::None)
+        item.status_symbols.upstream_divergence.should eq(Divergence::None)
+        item.status_symbols.user_marker.should eq("")
+      end
+    end
+  end
+
   describe ExpectedResults do
     it "starts with count 0" do
       er = ExpectedResults.new
