@@ -39,6 +39,28 @@ All changes must pass:
 - `crystal spec`
 - Cross-language parity checks (see `cross-language-crystal-parity` skill)
 
+## Rust Rendering ≠ Crystal Rendering
+
+**Do not port the Rust table rendering engine.** The Rust worktrunk builds its own
+table stack from scratch (`layout.rs`, `render.rs`, `progressive_table.rs`,
+`progressive.rs`) on top of the `anstyle` crate because Go/Rust have no standard
+TUI ecosystem. Crystal does — via the Bubble Tea port:
+
+| Rust crate / concept | Crystal equivalent |
+|---|---|
+| `anstyle::Style` (manual ANSI) | `lipgloss::Style` (colors, bold, dim, padding, alignment) |
+| Custom table engine (`layout.rs`, `render.rs`, `progressive_table.rs`) | `lipgloss::StyleTable::Table` + `Resizer` (column widths, wrapping, borders, per-cell styling) |
+| `StyledLine` (width-tracked segments) | `Styling::StyledLine` (push_raw, push_styled, pad_to, width) |
+| TUI picker / `skim` / `fzf` | `bubbles::Table` + `bubbles::List` + `bubbles::Viewport` |
+| `unicode_width` crate | `uniwidth` / `lipgloss::Text.width` |
+| `insta` snapshot tests | Crystal `spec` assertions (no snapshot framework needed for pure-logic tests) |
+
+**Port behavior, not table engine.** The Rust modules `layout.rs`, `render.rs`,
+`progressive.rs`, and `progressive_table.rs` exist only because Rust lacks a
+Bubble Tea equivalent. In Crystal they are superseded by `lipgloss` + `bubbles`.
+Port the data layer (models, collection, CI status, integration logic) that
+_feeds_ the table — not the table rendering itself.
+
 ## Language Mapping (Rust → Crystal)
 
 | Rust | Crystal |
