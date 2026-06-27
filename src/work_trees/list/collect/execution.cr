@@ -20,7 +20,7 @@ module WorkTrees
         def initialize(@ctx : TaskContext, @kind : TaskKind)
         end
 
-        def execute : TaskResult
+        def execute : TaskResult?
           Execution.dispatch_task(@kind, @ctx)
         end
       end
@@ -102,38 +102,23 @@ module WorkTrees
         # Dispatch a task by kind, calling the appropriate Task.compute().
         # Raises "not implemented" for tasks without compute methods yet.
         # ameba:disable Metrics/CyclomaticComplexity
-        def dispatch_task(kind : TaskKind, ctx : TaskContext) : TaskResult
+        def dispatch_task(kind : TaskKind, ctx : TaskContext) : TaskResult?
           case kind
-          when .ahead_behind?
-            raise "Task compute not yet implemented: #{kind}"
-          when .committed_trees_match?
-            raise "Task compute not yet implemented: #{kind}"
-          when .has_file_changes?
-            raise "Task compute not yet implemented: #{kind}"
-          when .would_merge_add?
-            raise "Task compute not yet implemented: #{kind}"
-          when .is_ancestor?
-            raise "Task compute not yet implemented: #{kind}"
-          when .branch_diff?
-            raise "Task compute not yet implemented: #{kind}"
-          when .working_tree_diff?
-            raise "Task compute not yet implemented: #{kind}"
-          when .merge_tree_conflicts?
-            raise "Task compute not yet implemented: #{kind}"
-          when .working_tree_conflicts?
-            raise "Task compute not yet implemented: #{kind}"
-          when .git_operation?
-            raise "Task compute not yet implemented: #{kind}"
-          when .user_marker?
-            raise "Task compute not yet implemented: #{kind}"
-          when .upstream?
-            raise "Task compute not yet implemented: #{kind}"
-          when .ci_status?
-            raise "Task compute not yet implemented: #{kind}"
-          when .url_status?
-            raise "Task compute not yet implemented: #{kind}"
-          when .summary_generate?
-            raise "Task compute not yet implemented: #{kind}"
+          when .ahead_behind?         then Task::AheadBehind.compute(ctx)
+          when .committed_trees_match? then Task::CommittedTreesMatch.compute(ctx)
+          when .has_file_changes?      then Task::HasFileChanges.compute(ctx)
+          when .would_merge_add?       then Task::WouldMergeAdd.compute(ctx)
+          when .is_ancestor?           then Task::IsAncestor.compute(ctx)
+          when .branch_diff?           then Task::BranchDiff.compute(ctx)
+          when .working_tree_diff?     then Task::WorkingTreeDiff.compute(ctx)
+          when .merge_tree_conflicts?  then Task::MergeTreeConflicts.compute(ctx)
+          when .working_tree_conflicts? then Task::WorkingTreeConflicts.compute(ctx)
+          when .git_operation?         then Task::GitOperation.compute(ctx)
+          when .user_marker?           then nil # placeholder
+          when .upstream?              then Task::Upstream.compute(ctx)
+          when .ci_status?             then nil # placeholder
+          when .url_status?            then Task::UrlStatus.compute(ctx)
+          when .summary_generate?      then Task::SummaryGenerate.compute(ctx)
           end
         end
 
