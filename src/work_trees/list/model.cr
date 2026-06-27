@@ -368,6 +368,20 @@ module WorkTrees
     # ---------------------------------------------------------------
     # UpstreamStatus — remote tracking info
     # ---------------------------------------------------------------
+    # ActiveUpstream — resolved upstream with remote name and counts
+    # ---------------------------------------------------------------
+    struct ActiveUpstream
+      getter remote : String
+      getter ahead : Int32
+      getter behind : Int32
+
+      def initialize(@remote : String, @ahead : Int32, @behind : Int32)
+      end
+    end
+
+    # ---------------------------------------------------------------
+    # UpstreamStatus — remote tracking info
+    # ---------------------------------------------------------------
     struct UpstreamStatus
       property remote : String?
       property ahead : Int32
@@ -378,6 +392,21 @@ module WorkTrees
 
       def active? : Bool
         !remote.nil?
+      end
+
+      def active : ActiveUpstream?
+        remote.try { |rem| ActiveUpstream.new(rem, @ahead, @behind) }
+      end
+    end
+
+    # ---------------------------------------------------------------
+    # CommitDetails — commit metadata for list display
+    # ---------------------------------------------------------------
+    struct CommitDetails
+      property timestamp : Int64
+      property commit_message : String
+
+      def initialize(@timestamp : Int64, @commit_message : String)
       end
     end
 

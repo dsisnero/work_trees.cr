@@ -591,4 +591,39 @@ module WorkTrees::List
       result.size.should eq(1)
     end
   end
+
+  describe ActiveUpstream do
+    it "carries remote name and ahead/behind counts" do
+      au = ActiveUpstream.new(remote: "origin", ahead: 5, behind: 3)
+      au.remote.should eq("origin")
+      au.ahead.should eq(5)
+      au.behind.should eq(3)
+    end
+  end
+
+  describe UpstreamStatus do
+    describe "#active" do
+      it "returns nil when remote is nil" do
+        us = UpstreamStatus.new(remote: nil, ahead: 0, behind: 0)
+        us.active.should be_nil
+      end
+
+      it "returns ActiveUpstream when remote is set" do
+        us = UpstreamStatus.new(remote: "origin", ahead: 2, behind: 1)
+        active = us.active
+        active.should_not be_nil
+        active.not_nil!.remote.should eq("origin")
+        active.not_nil!.ahead.should eq(2)
+        active.not_nil!.behind.should eq(1)
+      end
+    end
+  end
+
+  describe CommitDetails do
+    it "stores timestamp and commit message" do
+      cd = CommitDetails.new(timestamp: 1742500000, commit_message: "fix: login bug")
+      cd.timestamp.should eq(1742500000)
+      cd.commit_message.should eq("fix: login bug")
+    end
+  end
 end
