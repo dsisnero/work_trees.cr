@@ -58,6 +58,70 @@ module WorkTrees
       module Task
         extend self
 
+        # -- Task implementations (each module has KIND + compute) --------------
+
+        module GitOperation
+          KIND = TaskKind::GitOperation
+        end
+
+        module UserMarker
+          KIND = TaskKind::UserMarker
+        end
+
+        module AheadBehind
+          KIND = TaskKind::AheadBehind
+        end
+
+        module CommittedTreesMatch
+          KIND = TaskKind::CommittedTreesMatch
+        end
+
+        module HasFileChanges
+          KIND = TaskKind::HasFileChanges
+        end
+
+        module WouldMergeAdd
+          KIND = TaskKind::WouldMergeAdd
+        end
+
+        module IsAncestor
+          KIND = TaskKind::IsAncestor
+        end
+
+        module BranchDiff
+          KIND = TaskKind::BranchDiff
+        end
+
+        module WorkingTreeDiff
+          KIND = TaskKind::WorkingTreeDiff
+        end
+
+        module MergeTreeConflicts
+          KIND = TaskKind::MergeTreeConflicts
+        end
+
+        module WorkingTreeConflicts
+          KIND = TaskKind::WorkingTreeConflicts
+        end
+
+        module Upstream
+          KIND = TaskKind::Upstream
+        end
+
+        module CiStatus
+          KIND = TaskKind::CiStatus
+        end
+
+        module UrlStatus
+          KIND = TaskKind::UrlStatus
+        end
+
+        module SummaryGenerate
+          KIND = TaskKind::SummaryGenerate
+        end
+
+        # -- Utility functions --------------------------------------------------
+
         # Extract the first non-empty line from a string.
         def first_line(str : String) : String
           str.lines.find { |line| !line.strip.empty? } || str

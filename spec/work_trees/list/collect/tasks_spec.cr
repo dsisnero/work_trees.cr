@@ -187,6 +187,18 @@ module WorkTrees::List::Collect
     end
   end
 
+  describe Task::GitOperation do
+    it "has KIND = GitOperation" do
+      Task::GitOperation::KIND.should eq(TaskKind::GitOperation)
+    end
+  end
+
+  describe Task::UserMarker do
+    it "has KIND = UserMarker" do
+      Task::UserMarker::KIND.should eq(TaskKind::UserMarker)
+    end
+  end
+
   describe "Task module" do
     it "defines KIND constant pattern" do
       # Task modules should have a KIND constant
