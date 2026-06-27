@@ -76,6 +76,69 @@ module WorkTrees
           ActiveGitOperation::None
         end
 
+        # Check if git status porcelain output contains unmerged entries.
+        def has_unmerged_entries?(status_output : String) : Bool
+          status_output.lines.any? do |line|
+            next false if line.size < 2
+            xy = line[0..1]
+            xy.includes?('U') || xy == "AA" || xy == "DD"
+          end
+        end
+
+        # Parse git status --porcelain output into WorkingTreeStatus + flags.
+        # Returns {status, is_dirty, has_conflicts}.
+        # ameba:disable Metrics/CyclomaticComplexity
+        def parse_working_tree_status(status_output : String) : Tuple(WorkingTreeStatus, Bool, Bool)
+          has_staged = false
+          has_modified = false
+          has_untracked = false
+          has_renamed = false
+          has_deleted = false
+          has_conflicts = false
+
+          status_output.each_line do |line|
+            next if line.size < 2
+            index_status = line[0]
+            worktree_status = line[1]
+
+            if index_status == '?' && worktree_status == '?'
+              has_untracked = true
+            end
+
+            if worktree_status == 'M' || worktree_status == 'A' || worktree_status == 'T'
+              has_modified = true
+            end
+
+            if index_status == 'A' || index_status == 'M' || index_status == 'C' || index_status == 'T'
+              has_staged = true
+            end
+
+            if index_status == 'R'
+              has_renamed = true
+            end
+
+            if index_status == 'D' || worktree_status == 'D'
+              has_deleted = true
+            end
+
+            xy = line[0..1]
+            if xy.includes?('U') || xy == "AA" || xy == "DD"
+              has_conflicts = true
+            end
+          end
+
+          status = WorkingTreeStatus.new(
+            staged: has_staged,
+            modified: has_modified,
+            untracked: has_untracked,
+            renamed: has_renamed,
+            deleted: has_deleted,
+          )
+          is_dirty = has_staged || has_modified || has_untracked || has_renamed || has_deleted
+
+          {status, is_dirty, has_conflicts}
+        end
+
         # Parse port number from a URL string.
         def parse_port_from_url(url : String) : Int32?
           stripped = url.starts_with?("https://") ? url[8..] : url.starts_with?("http://") ? url[7..] : nil

@@ -113,6 +113,62 @@ module WorkTrees::List::Collect
     end
   end
 
+  describe ".has_unmerged_entries" do
+    it "detects U codes" do
+      Task.has_unmerged_entries?("UU src/main.rs").should be_true
+      Task.has_unmerged_entries?("AU src/main.rs").should be_true
+      Task.has_unmerged_entries?("UA src/main.rs").should be_true
+      Task.has_unmerged_entries?("DU src/main.rs").should be_true
+      Task.has_unmerged_entries?("UD src/main.rs").should be_true
+    end
+
+    it "detects AA and DD" do
+      Task.has_unmerged_entries?("AA src/main.rs").should be_true
+      Task.has_unmerged_entries?("DD src/main.rs").should be_true
+    end
+
+    it "detects mixed status with unmerged" do
+      Task.has_unmerged_entries?("M  src/lib.rs\nAA src/main.rs").should be_true
+      Task.has_unmerged_entries?("?? untracked.txt\nDD deleted.rs").should be_true
+    end
+
+    it "returns false for normal status" do
+      Task.has_unmerged_entries?("M  src/main.rs").should be_false
+      Task.has_unmerged_entries?("A  src/new.rs").should be_false
+      Task.has_unmerged_entries?("D  src/old.rs").should be_false
+      Task.has_unmerged_entries?("?? untracked.txt").should be_false
+      Task.has_unmerged_entries?("").should be_false
+    end
+  end
+
+  describe ".parse_working_tree_status" do
+    it "parses staged, modified, untracked, conflicts" do
+      output = "M  staged.txt\n M modified.txt\n?? untracked.txt\nUU conflict.txt"
+      status, dirty, conflicts = Task.parse_working_tree_status(output)
+      status.staged?.should be_true
+      status.modified?.should be_true
+      status.untracked?.should be_true
+      dirty.should be_true
+      conflicts.should be_true
+    end
+
+    it "returns all false for empty output" do
+      status, dirty, conflicts = Task.parse_working_tree_status("")
+      status.staged?.should be_false
+      status.modified?.should be_false
+      status.untracked?.should be_false
+      dirty.should be_false
+      conflicts.should be_false
+    end
+
+    it "detects renamed status" do
+      output = "R  old.txt -> new.txt"
+      status, dirty, _ = Task.parse_working_tree_status(output)
+      status.renamed?.should be_true
+      dirty.should be_true
+    end
+  end
+
   describe ".parse_port_from_url" do
     it "parses port from http URL" do
       Task.parse_port_from_url("http://localhost:12345").should eq(12345)
