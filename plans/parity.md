@@ -2,7 +2,7 @@
 
 **Upstream:** https://github.com/max-sixty/worktrunk (Rust, v0.51.0)
 **Pinned:** `8c6ed7e3f68efb3bac43c420d136f5360ff24d54` (`vendor/worktrunk`)
-**Status:** 140+ commits, 1127 specs, 0 failures, all gates green.
+**Status:** 150+ commits, 1168 specs, 0 failures, all gates green.
 
 **Binary:** `wktrees` (shard: `wktrees`, module: `WorkTrees`)
 **Shards:** toml, lipgloss, bubbles (→ bubbletea.cr transitively)
@@ -351,12 +351,14 @@ These require major infrastructure, external tools, or are intentionally skipped
 
 ## Implementation Notes
 
-- **2026-06-26 (session)**: Major porting session — 14 commits, 290+ new specs (957→1127).
-  - **collect pipeline**: types (TaskKind/Error/Result), execution (COMMIT_TASKS/ExpectedResults/seed_defaults), tasks (TaskContext/KIND_NAMES/first_line/parse_port_from_url), drain messages (stall footer/timeout diag). 52 specs.
-  - **ListItem model**: expanded to match upstream item.rs — WorktreeData, ItemKind, 5-gate refresh_status_symbols, potentially_removable?. 25 per-gate + 19 fully-seeded specs.
-  - **model additions**: ActiveUpstream, CommitDetails, BranchDiffTotals.
-  - **Utilities**: priority.rs (12 specs), pager.rs (7 specs), diagnostic.rs (8 specs).
-  - **AGENTS.md**: "Rust Rendering ≠ Crystal Rendering" — layout/render/progressive superseded by lipgloss::StyleTable + bubbles::Table.
+- **2026-06-27 (session)**: Collect pipeline completion — 17 commits, 211+ new specs (957→1168).
+  - **collect infrastructure**: TaskKind/Error/Result types, COMMIT_TASKS, ExpectedResults, seed_skipped_task_defaults, seed_unborn_main_state, seed_prunable_item, dispatch_task, WorkItem, BranchSpawn, TaskContext, Task modules with KIND constants.
+  - **13 real task implementations**: AheadBehind (merge-base + rev-list), CommittedTreesMatch (rev-parse tree), HasFileChanges (diff --quiet), WouldMergeAdd (merge-tree), IsAncestor (merge-base --is-ancestor), BranchDiff (diff --numstat), WorkingTreeDiff (status --porcelain), MergeTreeConflicts (merge-tree), WorkingTreeConflicts (stash create + merge-tree), GitOperation (file detection), UserMarker (git config), Upstream (git config + rev-list), UrlStatus (TCP connect).
+  - **Concurrency**: Worker Pool + WaitGroup (collect_async), Select Timeout (drain_results), sequential mode (collect_sync), drain messages (stall footer/timeout diag).
+  - **CiStatus**: PrStatus, CiSource, CiBranchName types.
+  - **Utilities**: priority.rs (12), pager.rs (7), diagnostic.rs (8), utils.rs (5).
+  - **2 deferred tasks**: CiStatusTask (needs gh/glab/az/tea), SummaryGenerateTask (needs LLM).
+- **2026-06-26 (session)**: Major porting session — 14 commits, 290+ new specs.
 - **2026-06-26**: List column layout parity: 42 specs, D9 for enum limitations.
 - **2026-05-18**: Codename filter SHA-256 parity verified (all 6 upstream vectors).
 - **2026-05-18**: Crystal enum limitation → class hierarchy for GitError (35 variants).
