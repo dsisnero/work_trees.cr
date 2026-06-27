@@ -27,6 +27,29 @@ module WorkTrees
       end
     end
 
+    describe ".build_worktree" do
+      it "creates a ListItem from worktree data with all fields nil" do
+        wt_data = List::WorktreeData.new(path: "/tmp/wt", main: false)
+        item = List::ListItem.build_worktree(
+          head: "abc123", branch: "feat", worktree_data: wt_data,
+        )
+        item.head.should eq("abc123")
+        item.branch.should eq("feat")
+        item.kind.should eq(List::ItemKind::Worktree)
+        item.counts.should be_nil
+        item.upstream.should be_nil
+        item.is_orphan.should be_nil
+        item.status_symbols.working_tree.should be_nil
+      end
+
+      it "creates a branch-only item" do
+        item = List::ListItem.build_worktree(head: "abc", branch: "feat")
+        item.kind.should eq(List::ItemKind::Branch)
+        item.worktree_data.should be_nil
+        item.head.should eq("abc")
+      end
+    end
+
     describe "ListItem" do
       it "stores branch name and worktree data" do
         item = List::ListItem.new(branch: "feature/my-branch", head: "abc123def")

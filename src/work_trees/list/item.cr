@@ -359,6 +359,15 @@ module WorkTrees
       def self.new_branch(head : String, branch : String) : ListItem
         new(branch: branch, head: head, kind: ItemKind::Branch)
       end
+
+      # Ported from upstream build_worktree_item: creates a ListItem from
+      # core worktree data with all computed fields set to nil.
+      def self.build_worktree(head : String, branch : String, worktree_data : WorktreeData? = nil) : ListItem
+        kind = worktree_data ? ItemKind::Worktree : ItemKind::Branch
+        item = new(branch: branch, head: head, kind: kind, worktree_data: worktree_data)
+        # All computed fields default to nil (already the default)
+        item
+      end
     end
   end
 end
