@@ -1,5 +1,10 @@
 require "../../spec_helper"
 
+private def make_wt_item
+  wt = WorkTrees::List::WorktreeData.new(path: "/tmp/wt")
+  WorkTrees::List::ListItem.new(branch: "feat", head: "abc123", kind: WorkTrees::List::ItemKind::Worktree, worktree_data: wt)
+end
+
 module WorkTrees
   describe List do
     describe "WorktreeData" do
@@ -115,6 +120,162 @@ module WorkTrees
         item = List::ListItem.new(branch: "feature")
         item.refresh_status_symbols("main")
         item.status_symbols.main_state.should be_nil
+      end
+    end
+
+    # Per-gate status symbol tests (ported from upstream item.rs gate tests)
+    describe "status gates" do
+      describe "Gate 1: working tree" do
+        it "resolves immediately for branch items" do
+          item = List::ListItem.new(branch: "feat")
+          item.refresh_status_symbols
+          item.status_symbols.working_tree.should_not be_nil
+          item.status_symbols.working_tree.not_nil!.staged?.should be_false
+        end
+
+        it "stays nil when worktree status not loaded" do
+          item = make_wt_item
+          item.refresh_status_symbols
+          item.status_symbols.working_tree.should be_nil
+        end
+
+        it "resolves when worktree status is set" do
+          item = make_wt_item
+          item.worktree_data.not_nil!.working_tree_status = List::WorkingTreeStatus.new(staged: true)
+          item.refresh_status_symbols
+          item.status_symbols.working_tree.should_not be_nil
+          item.status_symbols.working_tree.not_nil!.staged?.should be_true
+        end
+      end
+
+      describe "Gate 2: operation state" do
+        it "short-circuits on conflicts without waiting for git_operation" do
+          item = make_wt_item
+          item.worktree_data.not_nil!.has_conflicts = true
+          item.refresh_status_symbols
+          item.status_symbols.operation_state.should eq(List::OperationState::Conflicts)
+        end
+
+        it "waits for both has_conflicts and git_operation" do
+          item = make_wt_item
+          item.worktree_data.not_nil!.has_conflicts = false
+          item.refresh_status_symbols
+          item.status_symbols.operation_state.should be_nil
+        end
+
+        it "resolves to Rebase when git_operation is set" do
+          item = make_wt_item
+          item.worktree_data.not_nil!.has_conflicts = false
+          item.worktree_data.not_nil!.git_operation = List::ActiveGitOperation::Rebase
+          item.refresh_status_symbols
+          item.status_symbols.operation_state.should eq(List::OperationState::Rebase)
+        end
+
+        it "resolves to Merge" do
+          item = make_wt_item
+          item.worktree_data.not_nil!.has_conflicts = false
+          item.worktree_data.not_nil!.git_operation = List::ActiveGitOperation::Merge
+          item.refresh_status_symbols
+          item.status_symbols.operation_state.should eq(List::OperationState::Merge)
+        end
+
+        it "resolves to None for clean worktree" do
+          item = make_wt_item
+          item.worktree_data.not_nil!.has_conflicts = false
+          item.worktree_data.not_nil!.git_operation = List::ActiveGitOperation::None
+          item.refresh_status_symbols
+          item.status_symbols.operation_state.should eq(List::OperationState::None)
+        end
+      end
+
+      describe "Gate 3: main state" do
+        it "short-circuits on IsMain" do
+          wt = List::WorktreeData.new(path: "/tmp/main", main: true)
+          item = List::ListItem.new(branch: "main", head: "abc", kind: List::ItemKind::Worktree, worktree_data: wt)
+          item.refresh_status_symbols("main")
+          item.status_symbols.main_state.should be_a(List::MainState::IsMain)
+        end
+
+        it "fires Orphan without other inputs" do
+          item = make_wt_item
+          item.is_orphan = true
+          item.refresh_status_symbols
+          item.status_symbols.main_state.should be_a(List::MainState::Orphan)
+        end
+
+        it "waits on merge_tree_conflicts for tier 3" do
+          item = make_wt_item
+          item.is_orphan = false
+          item.has_merge_tree_conflicts = nil
+          item.refresh_status_symbols
+          item.status_symbols.main_state.should be_nil
+        end
+
+        it "tier 4 waits for counts and clean state" do
+          item = make_wt_item
+          item.is_orphan = false
+          item.has_merge_tree_conflicts = false
+          item.counts = List::AheadBehind.new(ahead: 3, behind: 2)
+          item.refresh_status_symbols
+          item.status_symbols.main_state.should be_nil # needs working_tree_diff + status
+        end
+
+        it "resolves to Diverged when counts loaded and clean" do
+          item = make_wt_item
+          item.is_orphan = false
+          item.has_merge_tree_conflicts = false
+          item.counts = List::AheadBehind.new(ahead: 3, behind: 2)
+          item.worktree_data.not_nil!.working_tree_diff = Git::LineDiff.new
+          item.worktree_data.not_nil!.working_tree_status = List::WorkingTreeStatus.new
+          # Mark working-tree probe as run with no conflicts so tier 3 rules out
+          item.worktree_data.not_nil!.has_working_tree_conflicts = false
+          item.refresh_status_symbols
+          item.status_symbols.main_state.should be_a(List::MainState::Diverged)
+        end
+      end
+
+      describe "Gate 4: upstream divergence" do
+        it "stays nil when upstream not loaded" do
+          item = make_wt_item
+          item.refresh_status_symbols
+          item.status_symbols.upstream_divergence.should be_nil
+        end
+
+        it "resolves to None when remote is nil" do
+          item = make_wt_item
+          item.upstream = List::UpstreamStatus.new(remote: nil, ahead: 0, behind: 0)
+          item.refresh_status_symbols
+          item.status_symbols.upstream_divergence.should eq(List::Divergence::None)
+        end
+
+        it "resolves to Ahead" do
+          item = make_wt_item
+          item.upstream = List::UpstreamStatus.new(remote: "origin", ahead: 3, behind: 0)
+          item.refresh_status_symbols
+          item.status_symbols.upstream_divergence.should eq(List::Divergence::Ahead)
+        end
+
+        it "resolves to Diverged when both ahead and behind" do
+          item = make_wt_item
+          item.upstream = List::UpstreamStatus.new(remote: "origin", ahead: 2, behind: 3)
+          item.refresh_status_symbols
+          item.status_symbols.upstream_divergence.should eq(List::Divergence::Diverged)
+        end
+      end
+
+      describe "Gate 5: user marker" do
+        it "stays nil until user_marker is set" do
+          item = make_wt_item
+          item.refresh_status_symbols
+          item.status_symbols.user_marker.should be_nil
+        end
+
+        it "resolves when user_marker is set" do
+          item = make_wt_item
+          item.user_marker = ""
+          item.refresh_status_symbols
+          item.status_symbols.user_marker.should eq("")
+        end
       end
     end
 
