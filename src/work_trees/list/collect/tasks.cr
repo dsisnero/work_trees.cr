@@ -124,7 +124,23 @@ module WorkTrees
           KIND = TaskKind::CommittedTreesMatch
 
           def self.compute(ctx : TaskContext)
-            CommittedTreesMatchResult.new(ctx.item_idx, committed_trees_match: false)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            b_tree = tree_sha(repo, branch)
+            t_tree = tree_sha(repo, base)
+            match = b_tree && t_tree ? b_tree == t_tree : false
+            CommittedTreesMatchResult.new(ctx.item_idx, committed_trees_match: match)
+          end
+
+          private def self.tree_sha(repo : Git::Repository, ref : String) : String?
+            result = Cmd.new("git")
+              .args(["rev-parse", "#{ref}^{tree}"])
+              .current_dir(repo.discovery_path)
+              .run
+            result.success? ? result.stdout.strip.presence : nil
           end
         end
 
@@ -132,7 +148,17 @@ module WorkTrees
           KIND = TaskKind::HasFileChanges
 
           def self.compute(ctx : TaskContext)
-            HasFileChangesResult.new(ctx.item_idx, has_file_changes: true)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            result = Cmd.new("git")
+              .args(["diff", "--quiet", "#{base}...#{branch}"])
+              .current_dir(repo.discovery_path)
+              .run
+            has_changes = !result.success?
+            HasFileChangesResult.new(ctx.item_idx, has_file_changes: has_changes)
           end
         end
 
@@ -148,7 +174,17 @@ module WorkTrees
           KIND = TaskKind::IsAncestor
 
           def self.compute(ctx : TaskContext)
-            IsAncestorResult.new(ctx.item_idx, is_ancestor: false)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            result = Cmd.new("git")
+              .args(["merge-base", "--is-ancestor", branch, base])
+              .current_dir(repo.discovery_path)
+              .run
+            is_ancestor = result.success?
+            IsAncestorResult.new(ctx.item_idx, is_ancestor: is_ancestor)
           end
         end
 

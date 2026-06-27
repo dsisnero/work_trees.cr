@@ -50,7 +50,7 @@ module WorkTrees::List::Collect
       Collect.collect_sync(repo, items, options, default_branch)
 
       items[0].upstream.should_not be_nil
-      items[0].has_file_changes.should eq(true) # conservative default
+      items[0].has_file_changes.should eq(true) # seeded conservative default
     end
 
     it "skips tasks in skip_tasks set" do
@@ -82,12 +82,13 @@ module WorkTrees::List::Collect
           TaskKind::BranchDiff, TaskKind::WouldMergeAdd, TaskKind::GitOperation,
           TaskKind::WorkingTreeDiff, TaskKind::WorkingTreeConflicts,
           TaskKind::MergeTreeConflicts, TaskKind::CommittedTreesMatch,
+          TaskKind::HasFileChanges, TaskKind::IsAncestor,
         },
       )
 
       Collect.collect_async(repo, items, options, nil)
       items[0].upstream.should_not be_nil
-      items[0].has_file_changes.should eq(true) # conservative default
+      items[0].has_file_changes.should eq(true) # seeded conservative default
     end
 
     it "handles empty item list" do
