@@ -1,8 +1,47 @@
 require "../../spec_helper"
+require "../../../src/work_trees/list/collect/execution"
 
 private def make_wt_item
   wt = WorkTrees::List::WorktreeData.new(path: "/tmp/wt")
   WorkTrees::List::ListItem.new(branch: "feat", head: "abc123", kind: WorkTrees::List::ItemKind::Worktree, worktree_data: wt)
+end
+
+private def seed_all_fields(item_ptr : WorkTrees::List::ListItem*)
+  kinds = [
+    WorkTrees::List::Collect::TaskKind::UserMarker,
+    WorkTrees::List::Collect::TaskKind::MergeTreeConflicts,
+    WorkTrees::List::Collect::TaskKind::IsAncestor,
+    WorkTrees::List::Collect::TaskKind::CommittedTreesMatch,
+    WorkTrees::List::Collect::TaskKind::HasFileChanges,
+    WorkTrees::List::Collect::TaskKind::WouldMergeAdd,
+    WorkTrees::List::Collect::TaskKind::WorkingTreeConflicts,
+    WorkTrees::List::Collect::TaskKind::GitOperation,
+  ]
+  kinds.each { |k| WorkTrees::List::Collect::Execution.seed_skipped_task_defaults(item_ptr, k) }
+  if wt = item_ptr.value.worktree_data
+    wt.working_tree_diff = WorkTrees::Git::LineDiff.new
+    wt.working_tree_status = WorkTrees::List::WorkingTreeStatus.new
+    wt.has_conflicts = false
+    item_ptr.value.worktree_data = wt
+  end
+  item_ptr.value.counts = WorkTrees::List::AheadBehind.new(ahead: 3, behind: 5)
+  item_ptr.value.is_orphan = false
+  item_ptr.value.upstream = WorkTrees::List::UpstreamStatus.new
+end
+
+private def seed_branch_fields(item_ptr : WorkTrees::List::ListItem*)
+  kinds = [
+    WorkTrees::List::Collect::TaskKind::UserMarker,
+    WorkTrees::List::Collect::TaskKind::MergeTreeConflicts,
+    WorkTrees::List::Collect::TaskKind::IsAncestor,
+    WorkTrees::List::Collect::TaskKind::CommittedTreesMatch,
+    WorkTrees::List::Collect::TaskKind::HasFileChanges,
+    WorkTrees::List::Collect::TaskKind::WouldMergeAdd,
+  ]
+  kinds.each { |k| WorkTrees::List::Collect::Execution.seed_skipped_task_defaults(item_ptr, k) }
+  item_ptr.value.counts = WorkTrees::List::AheadBehind.new(ahead: 3, behind: 5)
+  item_ptr.value.is_orphan = false
+  item_ptr.value.upstream = WorkTrees::List::UpstreamStatus.new
 end
 
 module WorkTrees
@@ -349,6 +388,41 @@ module WorkTrees
         item.finalize_display
         item.display.statusline.should_not be_nil
         item.display.statusline.not_nil!.should contain("feature")
+      end
+    end
+
+    # Fully-seeded item helpers (ported from results.rs seed_all_fields / fully_seeded_*)
+    describe "fully-seeded gate resolution" do
+      it "resolves all gates for a fully-seeded worktree item" do
+        item = make_wt_item
+        seed_all_fields(pointerof(item))
+        item.refresh_status_symbols("main")
+
+        # All 5 gates must be resolved
+        item.status_symbols.working_tree.should_not be_nil
+        item.status_symbols.worktree_state.should_not be_nil
+        item.status_symbols.operation_state.should_not be_nil
+        item.status_symbols.main_state.should_not be_nil
+        item.status_symbols.upstream_divergence.should_not be_nil
+      end
+
+      it "resolves all gates for a fully-seeded branch item" do
+        item = List::ListItem.new_branch("abc123", "feat")
+        seed_branch_fields(pointerof(item))
+        item.refresh_status_symbols("main")
+
+        item.status_symbols.working_tree.should_not be_nil
+        item.status_symbols.worktree_state.should eq(List::WorktreeState::Branch)
+        item.status_symbols.operation_state.should eq(List::OperationState::None)
+        item.status_symbols.main_state.should be_a(List::MainState::Diverged)
+        item.status_symbols.upstream_divergence.should eq(List::Divergence::None)
+      end
+
+      it "main_state is Diverged for fully-seeded item with ahead+behind" do
+        item = List::ListItem.new_branch("abc123", "feat")
+        seed_branch_fields(pointerof(item))
+        item.refresh_status_symbols("main")
+        item.status_symbols.main_state.should be_a(List::MainState::Diverged)
       end
     end
 

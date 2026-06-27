@@ -330,11 +330,14 @@ module WorkTrees
         tier, state = WorkTrees::List.tier_orphan(@is_orphan)
         return state if tier.fired? && state
 
-        probe = @worktree_data.try(&.has_working_tree_conflicts)
-        wt_conflicts = case probe
-                       when nil  then WorkingTreeConflictProbe::NotRun
-                       when true then WorkingTreeConflictProbe::Conflicts
-                       else           WorkingTreeConflictProbe::NoConflicts
+        wt_conflicts = if wt = @worktree_data
+                         case wt.has_working_tree_conflicts
+                         when nil  then WorkingTreeConflictProbe::NotRun
+                         when true then WorkingTreeConflictProbe::Conflicts
+                         else           WorkingTreeConflictProbe::NoConflicts
+                         end
+                       else
+                         WorkingTreeConflictProbe::Clean
                        end
         tier, state = WorkTrees::List.tier_would_conflict(@has_merge_tree_conflicts, wt_conflicts)
         return state if tier.fired? && state
