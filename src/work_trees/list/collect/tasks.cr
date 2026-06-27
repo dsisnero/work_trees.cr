@@ -4,6 +4,7 @@
 # and task implementations that compute TaskResults via git operations.
 
 require "./types"
+require "../model"
 require "../../git/repository"
 
 module WorkTrees
@@ -60,6 +61,19 @@ module WorkTrees
         # Extract the first non-empty line from a string.
         def first_line(str : String) : String
           str.lines.find { |line| !line.strip.empty? } || str
+        end
+
+        # Detect if a rebase or merge is in progress by checking for
+        # marker files/dirs in the worktree's git directory.
+        def detect_active_git_operation(git_dir : String) : ActiveGitOperation
+          if Dir.exists?(File.join(git_dir, "rebase-merge")) ||
+             Dir.exists?(File.join(git_dir, "rebase-apply"))
+            return ActiveGitOperation::Rebase
+          end
+          if File.exists?(File.join(git_dir, "MERGE_HEAD"))
+            return ActiveGitOperation::Merge
+          end
+          ActiveGitOperation::None
         end
 
         # Parse port number from a URL string.

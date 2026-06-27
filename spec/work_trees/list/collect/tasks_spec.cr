@@ -1,5 +1,6 @@
 require "../../../spec_helper"
 require "../../../../src/work_trees/list/collect/tasks"
+require "file_utils"
 
 module WorkTrees::List::Collect
   describe TaskContext do
@@ -47,6 +48,68 @@ module WorkTrees::List::Collect
 
     it "returns empty string unchanged" do
       Task.first_line("").should eq("")
+    end
+  end
+
+  describe ".detect_active_git_operation" do
+    it "returns None when no operation in progress" do
+      tmp = File.tempname("git")
+      begin
+        Dir.mkdir(tmp)
+        result = Task.detect_active_git_operation(tmp)
+        result.should eq(ActiveGitOperation::None)
+      ensure
+        FileUtils.rm_rf(tmp)
+      end
+    end
+
+    it "returns Rebase when rebase-merge dir exists" do
+      tmp = File.tempname("git")
+      begin
+        Dir.mkdir(tmp)
+        Dir.mkdir(File.join(tmp, "rebase-merge"))
+        result = Task.detect_active_git_operation(tmp)
+        result.should eq(ActiveGitOperation::Rebase)
+      ensure
+        FileUtils.rm_rf(tmp)
+      end
+    end
+
+    it "returns Rebase when rebase-apply dir exists" do
+      tmp = File.tempname("git")
+      begin
+        Dir.mkdir(tmp)
+        Dir.mkdir(File.join(tmp, "rebase-apply"))
+        result = Task.detect_active_git_operation(tmp)
+        result.should eq(ActiveGitOperation::Rebase)
+      ensure
+        FileUtils.rm_rf(tmp)
+      end
+    end
+
+    it "returns Merge when MERGE_HEAD exists" do
+      tmp = File.tempname("git")
+      begin
+        Dir.mkdir(tmp)
+        File.write(File.join(tmp, "MERGE_HEAD"), "abc123\n")
+        result = Task.detect_active_git_operation(tmp)
+        result.should eq(ActiveGitOperation::Merge)
+      ensure
+        FileUtils.rm_rf(tmp)
+      end
+    end
+
+    it "returns Rebase over Merge when both exist" do
+      tmp = File.tempname("git")
+      begin
+        Dir.mkdir(tmp)
+        Dir.mkdir(File.join(tmp, "rebase-merge"))
+        File.write(File.join(tmp, "MERGE_HEAD"), "abc123\n")
+        result = Task.detect_active_git_operation(tmp)
+        result.should eq(ActiveGitOperation::Rebase)
+      ensure
+        FileUtils.rm_rf(tmp)
+      end
     end
   end
 
