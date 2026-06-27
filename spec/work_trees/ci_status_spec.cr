@@ -2,6 +2,39 @@ require "../spec_helper"
 
 module WorkTrees
   describe "CI status" do
+    describe "CiSource" do
+      it "has PullRequest and Branch variants" do
+        CiSource::PullRequest.should be_a(CiSource)
+        CiSource::Branch.should be_a(CiSource)
+      end
+    end
+
+    describe "PrStatus" do
+      it "stores ci_status, source, is_stale, and optional url" do
+        status = PrStatus.new(
+          ci_status: CiStatus::Success,
+          source: CiSource::PullRequest,
+          is_stale: false,
+          url: "https://github.com/owner/repo/pull/123",
+        )
+        status.ci_status.should eq(CiStatus::Success)
+        status.source.should eq(CiSource::PullRequest)
+        status.is_stale?.should be_false
+        status.url.should eq("https://github.com/owner/repo/pull/123")
+      end
+
+      it "defaults is_stale to false and url to nil" do
+        status = PrStatus.new(ci_status: CiStatus::Pending, source: CiSource::Branch)
+        status.is_stale?.should be_false
+        status.url.should be_nil
+      end
+
+      it "returns ● for indicator" do
+        status = PrStatus.new(ci_status: CiStatus::Success, source: CiSource::PullRequest)
+        status.indicator.should eq("●")
+      end
+    end
+
     describe "CiPlatform" do
       it "detects GitHub from remote URL" do
         url = Git::GitRemoteUrl.parse("https://github.com/user/repo.git").not_nil!

@@ -8,6 +8,33 @@
 require "json"
 
 module WorkTrees
+  # Source of CI status (PR/MR vs branch workflow).
+  enum CiSource
+    PullRequest
+    Branch
+  end
+
+  # CI status from PR/MR or branch workflow.
+  struct PrStatus
+    property ci_status : CiStatus
+    property source : CiSource
+    property? is_stale : Bool
+    property url : String?
+
+    def initialize(
+      @ci_status : CiStatus,
+      @source : CiSource,
+      @is_stale : Bool = false,
+      @url : String? = nil,
+    )
+    end
+
+    # Get the indicator symbol for this status.
+    def indicator : String
+      "●"
+    end
+  end
+
   enum CiPlatform
     GitHub
     GitLab
