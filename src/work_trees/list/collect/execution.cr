@@ -1,0 +1,103 @@
+# Work item generation and execution — Crystal port of
+# worktrunk/src/commands/list/collect/execution.rs
+#
+# COMMIT_TASKS, ExpectedResults, seed_skipped_task_defaults.
+
+require "./types"
+require "../item"
+require "../model"
+
+module WorkTrees
+  module List
+    module Collect
+      # Tasks that require a valid commit SHA. Skipped for unborn branches.
+      COMMIT_TASKS = [
+        TaskKind::AheadBehind,
+        TaskKind::CommittedTreesMatch,
+        TaskKind::HasFileChanges,
+        TaskKind::IsAncestor,
+        TaskKind::BranchDiff,
+        TaskKind::MergeTreeConflicts,
+        TaskKind::WouldMergeAdd,
+        TaskKind::CiStatus,
+        TaskKind::Upstream,
+      ]
+
+      # Tracks expected result types per item for timeout diagnostics.
+      # Populated at spawn time so we know which results to expect.
+      class ExpectedResults
+        @inner : Array(Array(TaskKind))
+
+        def initialize
+          @inner = [] of Array(TaskKind)
+        end
+
+        def expect(item_idx : Int32, kind : TaskKind) : Nil
+          while @inner.size <= item_idx
+            @inner << [] of TaskKind
+          end
+          @inner[item_idx] << kind
+        end
+
+        def count : Int32
+          @inner.sum(&.size)
+        end
+
+        def results_for(item_idx : Int32) : Array(TaskKind)
+          @inner[item_idx]? || [] of TaskKind
+        end
+      end
+
+      module Execution
+        extend self
+
+        # Seed conservative defaults for a task that will not run for an item.
+        #
+        # `refresh_status_symbols` keeps gates at nil while inputs are
+        # unloaded. For tasks that will never run, seeding a default lets
+        # the gate resolve instead of showing placeholder forever.
+        # ameba:disable Metrics/CyclomaticComplexity
+        def seed_skipped_task_defaults(item : ListItem*, kind : TaskKind) : Nil
+          case kind
+          when .branch_diff?, .ci_status?, .url_status?, .summary_generate?
+            # Not consumed by refresh_status_symbols — columns handle their own
+          when .ahead_behind?
+            item.value.is_orphan = false
+          when .upstream?
+            item.value.upstream = UpstreamStatus.new
+          when .committed_trees_match?
+            item.value.committed_trees_match = false
+          when .has_file_changes?
+            item.value.has_file_changes = true
+          when .would_merge_add?
+            item.value.would_merge_add = true
+            item.value.is_patch_id_match = false
+          when .is_ancestor?
+            item.value.is_ancestor = false
+          when .merge_tree_conflicts?
+            item.value.has_merge_tree_conflicts = false
+          when .user_marker?
+            item.value.user_marker = ""
+          when .working_tree_diff?
+            if wt = item.value.worktree_data
+              wt.working_tree_diff = Git::LineDiff.new
+              wt.working_tree_status = WorkingTreeStatus.new
+              wt.has_conflicts = false
+              item.value.worktree_data = wt
+            end
+          when .working_tree_conflicts?
+            if wt = item.value.worktree_data
+              wt.has_working_tree_conflicts = false
+              item.value.worktree_data = wt
+            end
+          when .git_operation?
+            if wt = item.value.worktree_data
+              wt.git_operation = ActiveGitOperation::None
+              item.value.worktree_data = wt
+            end
+          end
+        end
+      end
+    end
+  end
+end
