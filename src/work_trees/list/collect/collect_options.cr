@@ -229,6 +229,8 @@ module WorkTrees
         when UrlStatusResult
           item.url = result.url
           item.url_active = result.active?
+        when CiStatusResult
+          item.pr_status = result.status
         when SummaryGenerateResult
           item.summary = result.summary
         when WouldMergeAddResult

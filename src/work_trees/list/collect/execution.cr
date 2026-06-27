@@ -104,21 +104,21 @@ module WorkTrees
         # ameba:disable Metrics/CyclomaticComplexity
         def dispatch_task(kind : TaskKind, ctx : TaskContext) : TaskResult?
           case kind
-          when .ahead_behind?         then Task::AheadBehind.compute(ctx)
-          when .committed_trees_match? then Task::CommittedTreesMatch.compute(ctx)
-          when .has_file_changes?      then Task::HasFileChanges.compute(ctx)
-          when .would_merge_add?       then Task::WouldMergeAdd.compute(ctx)
-          when .is_ancestor?           then Task::IsAncestor.compute(ctx)
-          when .branch_diff?           then Task::BranchDiff.compute(ctx)
-          when .working_tree_diff?     then Task::WorkingTreeDiff.compute(ctx)
-          when .merge_tree_conflicts?  then Task::MergeTreeConflicts.compute(ctx)
+          when .ahead_behind?           then Task::AheadBehind.compute(ctx)
+          when .committed_trees_match?  then Task::CommittedTreesMatch.compute(ctx)
+          when .has_file_changes?       then Task::HasFileChanges.compute(ctx)
+          when .would_merge_add?        then Task::WouldMergeAdd.compute(ctx)
+          when .is_ancestor?            then Task::IsAncestor.compute(ctx)
+          when .branch_diff?            then Task::BranchDiff.compute(ctx)
+          when .working_tree_diff?      then Task::WorkingTreeDiff.compute(ctx)
+          when .merge_tree_conflicts?   then Task::MergeTreeConflicts.compute(ctx)
           when .working_tree_conflicts? then Task::WorkingTreeConflicts.compute(ctx)
-          when .git_operation?         then Task::GitOperation.compute(ctx)
-          when .user_marker?           then nil # placeholder
-          when .upstream?              then Task::Upstream.compute(ctx)
-          when .ci_status?             then nil # placeholder
-          when .url_status?            then Task::UrlStatus.compute(ctx)
-          when .summary_generate?      then Task::SummaryGenerate.compute(ctx)
+          when .git_operation?          then Task::GitOperation.compute(ctx)
+          when .user_marker?            then nil # placeholder
+          when .upstream?               then Task::Upstream.compute(ctx)
+          when .ci_status?              then Task::CiStatus.compute(ctx)
+          when .url_status?             then Task::UrlStatus.compute(ctx)
+          when .summary_generate?       then Task::SummaryGenerate.compute(ctx)
           end
         end
 

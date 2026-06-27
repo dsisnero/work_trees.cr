@@ -376,7 +376,23 @@ module WorkTrees
           KIND = TaskKind::CiStatus
 
           def self.compute(ctx : TaskContext)
-            nil # Placeholder — needs CLI tool integration
+            branch = ctx.branch_ref
+            result = Cmd.new("gh")
+              .args(["run", "list", "--branch", branch, "--limit", "1",
+                     "--json", "status,conclusion",
+                     "--jq", ".[0].conclusion // .[0].status"])
+              .current_dir(ctx.repo.discovery_path)
+              .run
+            return nil unless result.success? && !result.stdout.strip.empty?
+
+            status_str = result.stdout.strip
+            symbol = case status_str
+                     when "success"   then WorkTrees::CiStatus::Success.symbol
+                     when "failure"   then WorkTrees::CiStatus::Failure.symbol
+                     when "cancelled" then WorkTrees::CiStatus::Failure.symbol
+                     else                  WorkTrees::CiStatus::Pending.symbol
+                     end
+            CiStatusResult.new(ctx.item_idx, status: symbol)
           end
         end
 

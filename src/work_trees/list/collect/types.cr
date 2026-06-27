@@ -161,6 +161,14 @@ module WorkTrees
         end
       end
 
+      struct CiStatusResult < TaskResult
+        getter item_idx : Int32
+        getter status : String?
+
+        def initialize(@item_idx : Int32, @status : String?)
+        end
+      end
+
       struct SummaryGenerateResult < TaskResult
         getter item_idx : Int32
         getter summary : String?
