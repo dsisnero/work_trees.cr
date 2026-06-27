@@ -78,7 +78,14 @@ module WorkTrees
           KIND = TaskKind::UserMarker
 
           def self.compute(ctx : TaskContext)
-            UserMarkerResult.new(ctx.item_idx, user_marker: nil)
+            repo = ctx.repo
+            branch = ctx.branch_ref
+            result = Cmd.new("git")
+              .args(["config", "--get", "worktrunk.branch.#{branch}.marker"])
+              .current_dir(repo.discovery_path)
+              .run
+            marker = result.success? ? result.stdout.strip.presence : nil
+            UserMarkerResult.new(ctx.item_idx, user_marker: marker)
           end
         end
 
@@ -192,7 +199,52 @@ module WorkTrees
           KIND = TaskKind::BranchDiff
 
           def self.compute(ctx : TaskContext)
-            BranchDiffResult.new(ctx.item_idx, List::BranchDiffTotals.new(Git::LineDiff.new))
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            result = Cmd.new("git")
+              .args(["diff", "--numstat", "#{base}...#{branch}"])
+              .current_dir(repo.discovery_path)
+              .run
+            return nil unless result.success?
+
+            stdout = result.stdout
+            if stdout.strip.empty?
+              return BranchDiffResult.new(ctx.item_idx, List::BranchDiffTotals.new(Git::LineDiff.new))
+            end
+
+            # Sum across all files
+            total_added = 0
+            total_deleted = 0
+            stdout.each_line do |line|
+              if parsed = Git.parse_numstat_line(line)
+                total_added += parsed[0]
+                total_deleted += parsed[1]
+              end
+            end
+            diff = Git::LineDiff.new(added: total_added, deleted: total_deleted)
+            BranchDiffResult.new(ctx.item_idx, List::BranchDiffTotals.new(diff))
+          end
+        end
+
+        module MergeTreeConflicts
+          KIND = TaskKind::MergeTreeConflicts
+
+          def self.compute(ctx : TaskContext)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            result = Cmd.new("git")
+              .args(["merge-tree", "--write-tree", base, branch])
+              .current_dir(repo.discovery_path)
+              .run
+            # Exit 1 = conflicts, exit 0 = clean merge
+            has_conflicts = result.exit_code != 0
+            MergeTreeConflictsResult.new(ctx.item_idx, has_merge_tree_conflicts: has_conflicts)
           end
         end
 
@@ -200,6 +252,7 @@ module WorkTrees
           KIND = TaskKind::WorkingTreeDiff
 
           def self.compute(ctx : TaskContext)
+            # unchanged — real git status integration already implemented
             worktree_path = ctx.worktree_path || return nil
             output = Cmd.new("git")
               .args(["status", "--porcelain", "--no-optional-locks"])
@@ -211,14 +264,6 @@ module WorkTrees
 
             diff = Git::LineDiff.new
             WorkingTreeDiffResult.new(ctx.item_idx, diff, status, has_conflicts: has_conflicts)
-          end
-        end
-
-        module MergeTreeConflicts
-          KIND = TaskKind::MergeTreeConflicts
-
-          def self.compute(ctx : TaskContext)
-            MergeTreeConflictsResult.new(ctx.item_idx, has_merge_tree_conflicts: false)
           end
         end
 
