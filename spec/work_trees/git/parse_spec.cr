@@ -70,4 +70,54 @@ describe WorkTrees::Git::Parse do
         .should eq(["path with spaces/new file.txt"])
     end
   end
+
+  describe ".default_branch_from_local" do
+    it "returns a simple branch name" do
+      WorkTrees::Git::Parse.default_branch_from_local("origin", "main").should eq("main")
+    end
+
+    it "strips the remote prefix" do
+      WorkTrees::Git::Parse.default_branch_from_local("origin", "origin/main").should eq("main")
+    end
+
+    it "trims surrounding whitespace" do
+      WorkTrees::Git::Parse.default_branch_from_local("origin", "  main  \n").should eq("main")
+    end
+
+    it "returns nil for empty input" do
+      WorkTrees::Git::Parse.default_branch_from_local("origin", "").should be_nil
+    end
+
+    it "returns nil for whitespace-only input" do
+      WorkTrees::Git::Parse.default_branch_from_local("origin", "   \n  ").should be_nil
+    end
+
+    it "strips a non-origin remote prefix" do
+      WorkTrees::Git::Parse.default_branch_from_local("upstream", "upstream/develop").should eq("develop")
+    end
+  end
+
+  describe ".default_branch_from_remote" do
+    it "parses a standard symref line" do
+      WorkTrees::Git::Parse.default_branch_from_remote("ref: refs/heads/main\tHEAD\n").should eq("main")
+    end
+
+    it "parses master" do
+      WorkTrees::Git::Parse.default_branch_from_remote("ref: refs/heads/master\tHEAD\n").should eq("master")
+    end
+
+    it "picks the first symref among other lines" do
+      WorkTrees::Git::Parse.default_branch_from_remote(
+        "abc123\tHEAD\nref: refs/heads/develop\tHEAD\ndef456\trefs/heads/main\n"
+      ).should eq("develop")
+    end
+
+    it "returns nil when there is no symref" do
+      WorkTrees::Git::Parse.default_branch_from_remote("abc123\tHEAD\n").should be_nil
+    end
+
+    it "returns nil for empty input" do
+      WorkTrees::Git::Parse.default_branch_from_remote("").should be_nil
+    end
+  end
 end
