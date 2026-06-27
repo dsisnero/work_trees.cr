@@ -4,6 +4,7 @@
 # COMMIT_TASKS, ExpectedResults, seed_skipped_task_defaults.
 
 require "./types"
+require "./tasks"
 require "../item"
 require "../model"
 
@@ -50,6 +51,44 @@ module WorkTrees
 
       module Execution
         extend self
+
+        # Dispatch a task by kind, calling the appropriate Task.compute().
+        # Raises "not implemented" for tasks without compute methods yet.
+        # ameba:disable Metrics/CyclomaticComplexity
+        def dispatch_task(kind : TaskKind, ctx : TaskContext) : TaskResult
+          case kind
+          when .ahead_behind?
+            raise "Task compute not yet implemented: #{kind}"
+          when .committed_trees_match?
+            raise "Task compute not yet implemented: #{kind}"
+          when .has_file_changes?
+            raise "Task compute not yet implemented: #{kind}"
+          when .would_merge_add?
+            raise "Task compute not yet implemented: #{kind}"
+          when .is_ancestor?
+            raise "Task compute not yet implemented: #{kind}"
+          when .branch_diff?
+            raise "Task compute not yet implemented: #{kind}"
+          when .working_tree_diff?
+            raise "Task compute not yet implemented: #{kind}"
+          when .merge_tree_conflicts?
+            raise "Task compute not yet implemented: #{kind}"
+          when .working_tree_conflicts?
+            raise "Task compute not yet implemented: #{kind}"
+          when .git_operation?
+            raise "Task compute not yet implemented: #{kind}"
+          when .user_marker?
+            raise "Task compute not yet implemented: #{kind}"
+          when .upstream?
+            raise "Task compute not yet implemented: #{kind}"
+          when .ci_status?
+            raise "Task compute not yet implemented: #{kind}"
+          when .url_status?
+            raise "Task compute not yet implemented: #{kind}"
+          when .summary_generate?
+            raise "Task compute not yet implemented: #{kind}"
+          end
+        end
 
         # Seed conservative defaults for a task that will not run for an item.
         #
