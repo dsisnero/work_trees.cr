@@ -8,6 +8,34 @@
 require "json"
 
 module WorkTrees
+  # A parsed branch name for CI status detection.
+  # Splits remote-prefixed refs into remote + bare branch name.
+  struct CiBranchName
+    getter full_name : String
+    getter remote : String?
+    getter name : String
+
+    def initialize(@full_name : String, @remote : String?, @name : String)
+    end
+
+    def remote? : Bool
+      !@remote.nil?
+    end
+
+    # Create from a branch ref string.
+    # Remote branches (origin/feature) split at first `/`.
+    # Returns nil for empty input.
+    def self.from_ref(ref : String) : CiBranchName?
+      return nil if ref.empty?
+      if ref.includes?('/')
+        parts = ref.split('/', limit: 2)
+        new(ref, parts[0], parts[1])
+      else
+        new(ref, nil, ref)
+      end
+    end
+  end
+
   # Source of CI status (PR/MR vs branch workflow).
   enum CiSource
     PullRequest

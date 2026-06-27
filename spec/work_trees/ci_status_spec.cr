@@ -2,6 +2,32 @@ require "../spec_helper"
 
 module WorkTrees
   describe "CI status" do
+    describe "CiBranchName" do
+      describe ".from_ref" do
+        it "parses local branch" do
+          ci = CiBranchName.from_ref("feature")
+          ci.should_not be_nil
+          ci.not_nil!.full_name.should eq("feature")
+          ci.not_nil!.name.should eq("feature")
+          ci.not_nil!.remote.should be_nil
+          ci.not_nil!.remote?.should be_false
+        end
+
+        it "parses remote branch (origin/feature)" do
+          ci = CiBranchName.from_ref("origin/feature")
+          ci.should_not be_nil
+          ci.not_nil!.full_name.should eq("origin/feature")
+          ci.not_nil!.name.should eq("feature")
+          ci.not_nil!.remote.should eq("origin")
+          ci.not_nil!.remote?.should be_true
+        end
+
+        it "returns nil for empty" do
+          CiBranchName.from_ref("").should be_nil
+        end
+      end
+    end
+
     describe "CiSource" do
       it "has PullRequest and Branch variants" do
         CiSource::PullRequest.should be_a(CiSource)
