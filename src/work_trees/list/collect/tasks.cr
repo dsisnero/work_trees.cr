@@ -173,7 +173,32 @@ module WorkTrees
           KIND = TaskKind::WouldMergeAdd
 
           def self.compute(ctx : TaskContext)
-            WouldMergeAddResult.new(ctx.item_idx, would_merge_add: true, is_patch_id_match: false)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            branch = ctx.branch_ref
+
+            result = Cmd.new("git")
+              .args(["merge-tree", "--write-tree", base, branch])
+              .current_dir(repo.discovery_path)
+              .run
+            # Exit 0 = clean merge, exit 1 = conflicts. Parse merged tree SHA.
+            if result.success?
+              merged_tree = result.stdout.lines.first?.try(&.strip)
+              t_tree = resolve_tree_sha(repo, base)
+              would_add = merged_tree && t_tree ? merged_tree != t_tree : true
+              WouldMergeAddResult.new(ctx.item_idx, would_merge_add: would_add, is_patch_id_match: false)
+            else
+              WouldMergeAddResult.new(ctx.item_idx, would_merge_add: true, is_patch_id_match: false)
+            end
+          end
+
+          private def self.resolve_tree_sha(repo : Git::Repository, ref : String) : String?
+            result = Cmd.new("git")
+              .args(["rev-parse", "#{ref}^{tree}"])
+              .current_dir(repo.discovery_path)
+              .run
+            result.success? ? result.stdout.strip.presence : nil
           end
         end
 
@@ -271,7 +296,34 @@ module WorkTrees
           KIND = TaskKind::WorkingTreeConflicts
 
           def self.compute(ctx : TaskContext)
-            WorkingTreeConflictsResult.new(ctx.item_idx, has_working_tree_conflicts: nil)
+            return nil unless ctx.default_branch
+            repo = ctx.repo
+            base = ctx.default_branch.not_nil!
+            worktree_path = ctx.worktree_path || return nil
+
+            # Check if worktree is clean — if so, use committed HEAD result
+            status_out = Cmd.new("git")
+              .args(["status", "--porcelain"])
+              .current_dir(worktree_path)
+              .run
+            if status_out.success? && status_out.stdout.strip.empty?
+              return WorkingTreeConflictsResult.new(ctx.item_idx, has_working_tree_conflicts: nil)
+            end
+
+            # Dirty worktree: use stash create for tree with uncommitted changes
+            stash = Cmd.new("git")
+              .args(["stash", "create"])
+              .current_dir(worktree_path)
+              .run
+            return nil unless stash.success? && stash.stdout.strip.presence
+
+            tree = stash.stdout.strip
+            result = Cmd.new("git")
+              .args(["merge-tree", "--write-tree", base, tree])
+              .current_dir(repo.discovery_path)
+              .run
+            has_conflicts = !result.success?
+            WorkingTreeConflictsResult.new(ctx.item_idx, has_working_tree_conflicts: has_conflicts)
           end
         end
 
@@ -332,7 +384,21 @@ module WorkTrees
           KIND = TaskKind::UrlStatus
 
           def self.compute(ctx : TaskContext)
-            UrlStatusResult.new(ctx.item_idx, ctx.item_url, active: nil)
+            url = ctx.item_url
+            return UrlStatusResult.new(ctx.item_idx, url, active: nil) unless url
+
+            port = Task.parse_port_from_url(url)
+            if port
+              begin
+                socket = TCPSocket.new("localhost", port, connect_timeout: 2.seconds)
+                socket.close
+                UrlStatusResult.new(ctx.item_idx, url, active: true)
+              rescue
+                UrlStatusResult.new(ctx.item_idx, url, active: false)
+              end
+            else
+              UrlStatusResult.new(ctx.item_idx, url, active: nil)
+            end
           end
         end
 
