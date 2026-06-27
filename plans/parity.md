@@ -2,7 +2,7 @@
 
 **Upstream:** https://github.com/max-sixty/worktrunk (Rust, v0.51.0)
 **Pinned:** `8c6ed7e3f68efb3bac43c420d136f5360ff24d54` (`vendor/worktrunk`)
-**Status:** 130+ commits, 837 specs, 0 failures, all gates green.
+**Status:** 140+ commits, 1127 specs, 0 failures, all gates green.
 
 **Binary:** `wktrees` (shard: `wktrees`, module: `WorkTrees`)
 **Shards:** toml, lipgloss, bubbles (→ bubbletea.cr transitively)
@@ -266,10 +266,59 @@ alt-c create, alt-r remove, persistent SHA-keyed disk cache (PreviewCache module
 ### 5.11 ✅ List Column Layout Algorithm — `src/work_trees/list/layout.cr`
 Responsive column width calculation, priority-based allocation, DiffVariant#symbols, ColumnKind helpers (has_data?, diff_display_config, format_diff_plain, ideal), fit_header, try_allocate, estimate_url_width, build_estimated_widths, allocate_columns_with_priority, calculate_layout_from_basics, calculate_layout_with_width. 42 upstream-parity specs (covering unit tests for allocation, data flags, URL estimation, diff formatting, and integration tests for column ordering/gap rules/narrow terminal behavior).
 
-### 5.12 ❌ Upstream Test Suite (deferred)
+### 5.12 ✅ Priority Management — `src/work_trees/priority.cr`
+FOREGROUND_ENV_VAR, BACKGROUND_HOOK_VALUE, background_hook_value?, in_background_hook?, command wrapping (taskpolicy/nice/ionice), lower_current_process. 12 Crystal specs.
+
+### 5.13 ✅ List Item Model Expansion — `src/work_trees/list/item.cr` + `model.cr`
+Full upstream model: WorktreeData (path, detached, locked/prunable, working tree diff/status, conflicts, git_operation, current/previous/main markers), ItemKind (Worktree/Branch), DisplayFields (commits/branch_diff/upstream/CI/statusline), ListItem with integration signals (counts, upstream, is_orphan, is_ancestor, committed_trees_match, has_file_changes, would_merge_add, is_patch_id_match, has_merge_tree_conflicts, user_marker, url, summary). Status gate logic: refresh_status_symbols (5 independent gates), try_gate_main_state (tiers 1-4 via model.cr helpers), potentially_removable?, should_dim?. ActiveUpstream + CommitDetails structs in model.cr. 49 Crystal specs including per-gate and fully-seeded resolution tests.
+
+### 5.14 ✅ Collect Pipeline Infrastructure — `src/work_trees/list/collect/`
+- `types.cr` — TaskKind (15 variants with network? helper), TaskError (item_idx, kind, message, cause, timeout?), ErrorCause, TaskResult (abstract struct with 13 concrete types). 22 Crystal specs.
+- `execution.cr` — COMMIT_TASKS (9 commit-dependent tasks), ExpectedResults (per-item tracking for timeout diags), seed_skipped_task_defaults (conservative defaults for skipped tasks). 12 Crystal specs.
+- `tasks.cr` — TaskContext (repo, branch_ref, item_idx, URL, LLM, default branch, integration targets, snapshot), Task module (KIND_NAMES hash), first_line, parse_port_from_url. 11 Crystal specs.
+- `drain_messages.cr` — format_stall_footer (single/multi pending), format_drain_timeout_diag (blocked tasks breakdown), handle_drain_timeout. DrainOutcome enum, MissingResult struct. 7 Crystal specs.
+
+### 5.15 ✅ Utility Modules
+- `pager.cr` — parse_pager_value (nil for empty/cat), compute_less_flags (-FRX append). 7 Crystal specs.
+- `diagnostic.cr` — format_config_section (file read + truncate at 4KB), truncate_log (keep last ~50KB at line boundary), strip_ansi_codes (via Lipgloss::Text). 8 Crystal specs.
+
+### 5.16 ❌ Upstream Test Suite (deferred)
 2028 upstream tests not yet ported to Crystal specs.
 
 ---
+
+## What Needs to Be Done (from inventory)
+
+Inventory status: 44 ported, 1672 missing, 1596 partial, 391 skipped.
+Most "missing" entries are inventory drift (code exists, inventory stale).
+The following are **truly not yet ported**:
+
+| Module | Lines | Status | Priority |
+|--------|-------|--------|----------|
+| `collect/tasks.rs` (16 task impls) | 893 | Not started | High — core of `wt list` data pipeline |
+| `collect/mod.rs` (orchestration) | 2098 | Not started | High — wires collect pipeline into `wt list` |
+| `collect/results.rs` (drain_results) | 860 | Not started | Medium — post-task result processing |
+| `ci_status/mod.rs` + backends | 2577 | Partial | Medium — PrStatus, CiBranchName, per-platform |
+| `command_log.rs` → `command_log.cr` | 138 | Ported but marked missing | Low — inventory drift |
+| `help.rs` | 884 | Not started | Low — CLI help system |
+| `shell_exec.rs` → `cmd.cr` | 1962 | Partial | Low — Crystal Cmd already handles most |
+| `log_files.rs` | 138 | Not started | Low — debug log file management |
+| `copy.rs` | 264 | Not started | Low — reflink copy (Crystal has FileUtils) |
+| `config/*.rs` (deprecation, user, project) | ~500 | Partially drifted | Low — many items marked missing but implemented |
+| Config plugins | — | Deferred | Tier 2, documented in plans/plugins.md |
+| Upstream test suite | 2028 | Deferred | Gradual porting |
+
+## Next Priorities (ordered)
+
+1. **Complete `commands/list/collect/tasks.rs`** — implement the 16 task types (AheadBehindTask through SummaryGenerateTask) that compute `TaskResult` via git operations. Each task is ~30-50 lines of git plumbing. This makes `wt list` functionally complete.
+
+2. **Complete `commands/list/collect/mod.rs`** (orchestration) — `collect()`, `CollectOptions`, `ShowConfig`, `build_worktree_item`, `populate_item`. The main entry point that wires everything together. Depends on tasks being done first.
+
+3. **Complete `commands/list/collect/results.rs`** — `drain_results`, `seed_all_fields`, `fully_seeded_*` items. Post-task result processing and status symbol computation.
+
+4. **Fix inventory drift** — many modules (command_log, config/deprecation, md_help, path_util, output, git/url) have Crystal implementations but are marked `missing` in the inventory. Update `rust_port_inventory.tsv` to match reality.
+
+5. **Complete CI status types** — `CiBranchName`, `PrStatus`, `CiSource` from `ci_status/mod.rs`. The fetchers (gh/glab/az/tea) already work in Crystal but lack the structured PrStatus type.
 
 ## Divergences
 
@@ -295,15 +344,20 @@ These require major infrastructure, external tools, or are intentionally skipped
 |------|--------|
 | Config plugins (Claude/Codex/OpenCode) | Tier 2 custom subcommand dispatch implemented; plugin architecture documented in plans/plugins.md |
 | hook run-pipeline stdin protocol | Internal protocol for background pipelines |
-| Upstream test suite (2028 tests) | Gradual porting, snapshot/integration tests |
 | ShellArgs alias args handling | Different template engine architecture (D1) |
-| Interactive picker Phase D finish | ✅ Complete: alt-c, alt-r, persistent cache implemented |
+| Inventory drift (1672 still marked missing) | Many modules ported but inventory stale; see "What Needs to Be Done" |
 
 ---
 
 ## Implementation Notes
 
-- **2026-06-26**: List column layout parity: `Layout` module ported from `layout.rs` with 42 Crystal specs covering `fit_header`, `try_allocate`, `build_estimated_widths`, `allocate_columns_with_priority`, `calculate_layout_from_basics`, `calculate_layout_with_width`, `DiffVariant#symbols`, `ColumnKind` helpers (`has_data?`, `diff_display_config`, `format_diff_plain`, `ideal`), URL width estimation, column gap rules, narrow terminal handling, Summary/Message expansion caps. Use `Styling.visual_width` (lipgloss) for Unicode width. D9: `ColumnKind` methods exposed as module functions (`Layout.has_data?` etc.) because Crystal enums can't be reopened; `DiffColumnConfig`/`ColumnFormat` use abstract struct pattern instead of Rust enum-with-data. Specs: 999 total (+42 layout, +30 from initial cycle).
+- **2026-06-26 (session)**: Major porting session — 14 commits, 290+ new specs (957→1127).
+  - **collect pipeline**: types (TaskKind/Error/Result), execution (COMMIT_TASKS/ExpectedResults/seed_defaults), tasks (TaskContext/KIND_NAMES/first_line/parse_port_from_url), drain messages (stall footer/timeout diag). 52 specs.
+  - **ListItem model**: expanded to match upstream item.rs — WorktreeData, ItemKind, 5-gate refresh_status_symbols, potentially_removable?. 25 per-gate + 19 fully-seeded specs.
+  - **model additions**: ActiveUpstream, CommitDetails, BranchDiffTotals.
+  - **Utilities**: priority.rs (12 specs), pager.rs (7 specs), diagnostic.rs (8 specs).
+  - **AGENTS.md**: "Rust Rendering ≠ Crystal Rendering" — layout/render/progressive superseded by lipgloss::StyleTable + bubbles::Table.
+- **2026-06-26**: List column layout parity: 42 specs, D9 for enum limitations.
 - **2026-05-18**: Codename filter SHA-256 parity verified (all 6 upstream vectors).
 - **2026-05-18**: Crystal enum limitation → class hierarchy for GitError (35 variants).
 - **2026-05-18**: Struct → Class for WorktreeInfo (needed reference semantics).
