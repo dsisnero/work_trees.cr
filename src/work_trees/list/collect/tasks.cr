@@ -38,6 +38,9 @@ module WorkTrees
         # Captured ref state. nil when capture failed (degraded mode).
         property snapshot : Git::RefSnapshot? = nil
 
+        # Optional worktree path (for tasks that need the git directory).
+        property worktree_path : String? = nil
+
         # Whether WorkingTreeDiffTask should include untracked files.
         property? include_untracked_in_working_diff : Bool = false
 
@@ -48,6 +51,7 @@ module WorkTrees
           @item_url : String? = nil,
           @llm_command : String? = nil,
           @default_branch : String? = nil,
+          @worktree_path : String? = nil,
           @include_untracked_in_working_diff : Bool = false,
         )
         end
@@ -62,6 +66,12 @@ module WorkTrees
 
         module GitOperation
           KIND = TaskKind::GitOperation
+
+          def compute(ctx : TaskContext)
+            git_dir = ctx.worktree_path.try { |p| File.join(p, ".git") } || return raise "no worktree path"
+            op = detect_active_git_operation(git_dir)
+            GitOperationResult.new(ctx.item_idx, op)
+          end
         end
 
         module UserMarker
