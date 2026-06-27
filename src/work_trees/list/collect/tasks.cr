@@ -134,7 +134,17 @@ module WorkTrees
           KIND = TaskKind::WorkingTreeDiff
 
           def self.compute(ctx : TaskContext)
-            WorkingTreeDiffResult.new(ctx.item_idx, Git::LineDiff.new, List::WorkingTreeStatus.new, has_conflicts: false)
+            worktree_path = ctx.worktree_path || return nil
+            output = Cmd.new("git")
+              .args(["status", "--porcelain", "--no-optional-locks"])
+              .current_dir(worktree_path)
+              .run
+            return nil unless output.success?
+            status_output = output.stdout
+            status, _dirty, has_conflicts = Task.parse_working_tree_status(status_output)
+
+            diff = Git::LineDiff.new
+            WorkingTreeDiffResult.new(ctx.item_idx, diff, status, has_conflicts: has_conflicts)
           end
         end
 
