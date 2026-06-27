@@ -1,10 +1,13 @@
 # Collect options — Crystal port of worktrunk/src/commands/list/collect/mod.rs
 #
-# CollectOptions (task/column control), worktree_branch_set helper.
+# CollectOptions (task/column control), collect_async (Worker Pool pattern),
+# collect_sync (sequential), worktree_branch_set helper.
 
+require "wait_group"
 require "./types"
 require "./tasks"
 require "./execution"
+require "./results"
 require "../item"
 require "../../git/integration"
 
@@ -45,6 +48,87 @@ module WorkTrees
       end
 
       # Extract the set of branch names from a list of worktree-like tuples.
+      # Concurrent collection — Worker Pool pattern with fibers + channels.
+      #
+      # Spawns task fibers that compute results concurrently and send
+      # them through a Channel. Drains results with drain_results.
+      def self.collect_async(
+        repo : Git::Repository,
+        items : Array(ListItem),
+        options : CollectOptions,
+        default_branch : String?,
+      ) : Nil
+        return if items.empty?
+
+        # Worker Pool: Channel for results
+        ch = Channel(TaskResult).new(capacity: items.size * 8)
+
+        # All task kinds in priority order
+        all_kinds = [
+          TaskKind::AheadBehind, TaskKind::CommittedTreesMatch,
+          TaskKind::HasFileChanges, TaskKind::IsAncestor,
+          TaskKind::Upstream, TaskKind::WorkingTreeDiff,
+          TaskKind::GitOperation, TaskKind::UserMarker,
+          TaskKind::WorkingTreeConflicts, TaskKind::BranchDiff,
+          TaskKind::MergeTreeConflicts, TaskKind::WouldMergeAdd,
+          TaskKind::CiStatus, TaskKind::UrlStatus, TaskKind::SummaryGenerate,
+        ]
+
+        # Seed skipped tasks and spawn fibers for active ones
+        # WaitGroup: tracks all spawned fibers
+        wg = WaitGroup.new
+
+        items.each_with_index do |item, item_idx|
+          is_branch = item.worktree_data.nil?
+
+          all_kinds.each do |kind|
+            is_worktree_task = kind.working_tree_diff? || kind.git_operation? ||
+                               kind.working_tree_conflicts?
+            will_skip = options.skip_tasks.includes?(kind) ||
+                        (is_worktree_task && is_branch) ||
+                        (options.llm_command.nil? && kind.summary_generate?)
+
+            if will_skip
+              temp = items[item_idx]
+              Execution.seed_skipped_task_defaults(pointerof(temp), kind)
+              items[item_idx] = temp
+              next
+            end
+
+            ctx = TaskContext.new(
+              repo: repo,
+              branch_ref: item.branch,
+              item_idx: item_idx,
+              default_branch: default_branch,
+              worktree_path: item.worktree_data.try(&.path),
+              llm_command: options.llm_command,
+            )
+
+            wg.add(1)
+            spawn do
+              if result = Execution.dispatch_task(kind, ctx)
+                ch.send(result)
+              end
+              wg.done
+            end
+          end
+        end
+
+        # Close channel when all fibers complete (WaitGroup pattern)
+        spawn do
+          wg.wait
+          ch.close
+        end
+
+        errors = [] of String
+        Results.drain_results(ch, items, errors, nil, default_branch)
+
+        # Refresh status symbols for all items
+        items.each do |item|
+          item.refresh_status_symbols(default_branch)
+        end
+      end
+
       # Sequential collection — runs all tasks synchronously for each item.
       # Useful for buffered mode or tests. Uses the existing task compute stubs.
       def self.collect_sync(
