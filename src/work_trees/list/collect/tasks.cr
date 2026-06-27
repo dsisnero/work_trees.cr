@@ -67,104 +67,121 @@ module WorkTrees
         module GitOperation
           KIND = TaskKind::GitOperation
 
-          def compute(ctx : TaskContext)
-            git_dir = ctx.worktree_path.try { |p| File.join(p, ".git") } || return raise "no worktree path"
-            op = detect_active_git_operation(git_dir)
+          def self.compute(ctx : TaskContext)
+            git_dir = ctx.worktree_path.try { |path| File.join(path, ".git") } || return raise "no worktree path"
+            op = Task.detect_active_git_operation(git_dir)
             GitOperationResult.new(ctx.item_idx, op)
           end
         end
 
         module UserMarker
           KIND = TaskKind::UserMarker
+
+          def self.compute(ctx : TaskContext)
+            UserMarkerResult.new(ctx.item_idx, user_marker: nil)
+          end
         end
 
         module AheadBehind
           KIND = TaskKind::AheadBehind
-          def compute(ctx : TaskContext)
-            AheadBehindResult.new(ctx.item_idx, AheadBehind.new)
+
+          def self.compute(ctx : TaskContext)
+            AheadBehindResult.new(ctx.item_idx, List::AheadBehind.new)
           end
         end
 
         module CommittedTreesMatch
           KIND = TaskKind::CommittedTreesMatch
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             CommittedTreesMatchResult.new(ctx.item_idx, committed_trees_match: false)
           end
         end
 
         module HasFileChanges
           KIND = TaskKind::HasFileChanges
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             HasFileChangesResult.new(ctx.item_idx, has_file_changes: true)
           end
         end
 
         module WouldMergeAdd
           KIND = TaskKind::WouldMergeAdd
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             WouldMergeAddResult.new(ctx.item_idx, would_merge_add: true, is_patch_id_match: false)
           end
         end
 
         module IsAncestor
           KIND = TaskKind::IsAncestor
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             IsAncestorResult.new(ctx.item_idx, is_ancestor: false)
           end
         end
 
         module BranchDiff
           KIND = TaskKind::BranchDiff
-          def compute(ctx : TaskContext)
-            BranchDiffResult.new(ctx.item_idx, BranchDiffTotals.new(Git::LineDiff.new))
+
+          def self.compute(ctx : TaskContext)
+            BranchDiffResult.new(ctx.item_idx, List::BranchDiffTotals.new(Git::LineDiff.new))
           end
         end
 
         module WorkingTreeDiff
           KIND = TaskKind::WorkingTreeDiff
-          def compute(ctx : TaskContext)
-            WorkingTreeDiffResult.new(ctx.item_idx, Git::LineDiff.new, WorkingTreeStatus.new, has_conflicts: false)
+
+          def self.compute(ctx : TaskContext)
+            WorkingTreeDiffResult.new(ctx.item_idx, Git::LineDiff.new, List::WorkingTreeStatus.new, has_conflicts: false)
           end
         end
 
         module MergeTreeConflicts
           KIND = TaskKind::MergeTreeConflicts
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             MergeTreeConflictsResult.new(ctx.item_idx, has_merge_tree_conflicts: false)
           end
         end
 
         module WorkingTreeConflicts
           KIND = TaskKind::WorkingTreeConflicts
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             WorkingTreeConflictsResult.new(ctx.item_idx, has_working_tree_conflicts: nil)
           end
         end
 
         module Upstream
           KIND = TaskKind::Upstream
-          def compute(ctx : TaskContext)
-            UpstreamResult.new(ctx.item_idx, UpstreamStatus.new)
+
+          def self.compute(ctx : TaskContext)
+            UpstreamResult.new(ctx.item_idx, List::UpstreamStatus.new)
           end
         end
 
         module CiStatus
           KIND = TaskKind::CiStatus
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             nil # Placeholder — needs CLI tool integration
           end
         end
 
         module UrlStatus
           KIND = TaskKind::UrlStatus
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             UrlStatusResult.new(ctx.item_idx, ctx.item_url, active: nil)
           end
         end
 
         module SummaryGenerate
           KIND = TaskKind::SummaryGenerate
-          def compute(ctx : TaskContext)
+
+          def self.compute(ctx : TaskContext)
             SummaryGenerateResult.new(ctx.item_idx, summary: nil)
           end
         end
@@ -240,7 +257,7 @@ module WorkTrees
             end
           end
 
-          status = WorkingTreeStatus.new(
+          status = List::WorkingTreeStatus.new(
             staged: has_staged,
             modified: has_modified,
             untracked: has_untracked,

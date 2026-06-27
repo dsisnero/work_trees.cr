@@ -3,6 +3,9 @@
 # CollectOptions (task/column control), worktree_branch_set helper.
 
 require "./types"
+require "./tasks"
+require "./execution"
+require "../item"
 require "../../git/integration"
 
 module WorkTrees
@@ -42,6 +45,118 @@ module WorkTrees
       end
 
       # Extract the set of branch names from a list of worktree-like tuples.
+      # Sequential collection — runs all tasks synchronously for each item.
+      # Useful for buffered mode or tests. Uses the existing task compute stubs.
+      def self.collect_sync(
+        repo : Git::Repository,
+        items : Array(ListItem),
+        options : CollectOptions,
+        default_branch : String?,
+      ) : Nil
+        # All task kinds in priority order (matching upstream)
+        all_kinds = [
+          TaskKind::AheadBehind, TaskKind::CommittedTreesMatch,
+          TaskKind::HasFileChanges, TaskKind::IsAncestor,
+          TaskKind::Upstream, TaskKind::WorkingTreeDiff,
+          TaskKind::GitOperation, TaskKind::UserMarker,
+          TaskKind::WorkingTreeConflicts, TaskKind::BranchDiff,
+          TaskKind::MergeTreeConflicts, TaskKind::CiStatus,
+          TaskKind::WouldMergeAdd, TaskKind::SummaryGenerate,
+        ]
+
+        items.each_with_index do |item, item_idx|
+          ctx = TaskContext.new(
+            repo: repo,
+            branch_ref: item.branch,
+            item_idx: item_idx,
+            default_branch: default_branch,
+            worktree_path: item.worktree_data.try(&.path),
+            llm_command: options.llm_command,
+            item_url: options.url_template.try { |template|
+              template.gsub("{{ branch | hash_port }}", "12345")
+                .gsub("{{ branch }}", item.branch)
+            },
+          )
+
+          all_kinds.each do |kind|
+            is_worktree_task = kind.working_tree_diff? || kind.git_operation? ||
+                               kind.working_tree_conflicts?
+            has_worktree = !item.worktree_data.nil?
+
+            will_skip = options.skip_tasks.includes?(kind)
+            will_skip ||= (is_worktree_task && !has_worktree)
+            will_skip ||= (options.llm_command.nil? && kind.summary_generate?)
+
+            if will_skip
+              temp = items[item_idx]
+              Execution.seed_skipped_task_defaults(pointerof(temp), kind)
+              items[item_idx] = temp
+              next
+            end
+
+            if result = Execution.dispatch_task(kind, ctx)
+              apply_item_result(items, item_idx, result)
+            end
+          end
+
+          items[item_idx].refresh_status_symbols(default_branch)
+        end
+      end
+
+      # Apply a task result to an item at the given index.
+      # ameba:disable Metrics/CyclomaticComplexity
+      private def self.apply_item_result(items : Array(ListItem), idx : Int32, result : TaskResult) : Nil
+        return unless idx < items.size
+        item = items[idx]
+
+        case result
+        when AheadBehindResult
+          item.counts = result.counts
+          item.is_orphan = result.is_orphan?
+        when UpstreamResult
+          item.upstream = result.upstream
+        when WorkingTreeDiffResult
+          if wt = item.worktree_data
+            wt.working_tree_diff = result.working_tree_diff
+            wt.working_tree_status = result.working_tree_status
+            wt.has_conflicts = result.has_conflicts?
+            item.worktree_data = wt
+          end
+        when CommittedTreesMatchResult
+          item.committed_trees_match = result.committed_trees_match?
+        when HasFileChangesResult
+          item.has_file_changes = result.has_file_changes?
+        when IsAncestorResult
+          item.is_ancestor = result.is_ancestor?
+        when MergeTreeConflictsResult
+          item.has_merge_tree_conflicts = result.has_merge_tree_conflicts?
+        when WorkingTreeConflictsResult
+          if wt = item.worktree_data
+            wt.has_working_tree_conflicts = result.has_working_tree_conflicts
+            item.worktree_data = wt
+          end
+        when GitOperationResult
+          if wt = item.worktree_data
+            wt.git_operation = result.git_operation
+            item.worktree_data = wt
+          end
+        when UserMarkerResult
+          item.user_marker = result.user_marker
+        when UrlStatusResult
+          item.url = result.url
+          item.url_active = result.active?
+        when SummaryGenerateResult
+          item.summary = result.summary
+        when WouldMergeAddResult
+          item.would_merge_add = result.would_merge_add?
+          item.is_patch_id_match = result.is_patch_id_match?
+        when BranchDiffResult
+          item.branch_diff = result.branch_diff
+        end
+
+        items[idx] = item
+      end
+
       def self.worktree_branch_set(
         worktrees : Array({path: String, branch: String?}),
       ) : Set(String)
