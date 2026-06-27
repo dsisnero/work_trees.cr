@@ -11,6 +11,31 @@ require "../model"
 module WorkTrees
   module List
     module Collect
+      # A unit of work for the thread pool. Each work item represents a
+      # single task to be executed.
+      struct WorkItem
+        getter ctx : TaskContext
+        getter kind : TaskKind
+
+        def initialize(@ctx : TaskContext, @kind : TaskKind)
+        end
+
+        def execute : TaskResult
+          Execution.dispatch_task(@kind, @ctx)
+        end
+      end
+
+      # Identity of a branch item being spawned.
+      struct BranchSpawn
+        property name : String
+        property commit_sha : String
+        property item_idx : Int32
+        property? is_remote : Bool = false
+
+        def initialize(@name : String, @commit_sha : String, @item_idx : Int32, @is_remote : Bool = false)
+        end
+      end
+
       # Tasks that require a valid commit SHA. Skipped for unborn branches.
       COMMIT_TASKS = [
         TaskKind::AheadBehind,
