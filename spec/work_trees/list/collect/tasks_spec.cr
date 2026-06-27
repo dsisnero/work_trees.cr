@@ -1,0 +1,42 @@
+require "../../../spec_helper"
+require "../../../../src/work_trees/list/collect/tasks"
+
+module WorkTrees::List::Collect
+  describe TaskContext do
+    it "stores repo, branch_ref, item_idx and optional fields" do
+      ctx = TaskContext.new(
+        repo: WorkTrees::Git::Repository.at(Dir.current),
+        branch_ref: "refs/heads/feature",
+        item_idx: 0,
+      )
+      ctx.item_idx.should eq(0)
+      ctx.branch_ref.should eq("refs/heads/feature")
+      ctx.item_url.should be_nil
+      ctx.llm_command.should be_nil
+      ctx.default_branch.should be_nil
+      ctx.include_untracked_in_working_diff?.should be_false
+    end
+
+    it "can carry optional LLM command and URL" do
+      ctx = TaskContext.new(
+        repo: WorkTrees::Git::Repository.at(Dir.current),
+        branch_ref: "refs/heads/main",
+        item_idx: 1,
+        item_url: "http://localhost:8080",
+        llm_command: "claude",
+        default_branch: "main",
+      )
+      ctx.item_url.should eq("http://localhost:8080")
+      ctx.llm_command.should eq("claude")
+      ctx.default_branch.should eq("main")
+    end
+  end
+
+  describe "Task module" do
+    it "defines KIND constant pattern" do
+      # Task modules should have a KIND constant
+      Task::KIND_NAMES.has_key?(TaskKind::AheadBehind).should be_true
+      Task::KIND_NAMES.has_key?(TaskKind::CiStatus).should be_true
+    end
+  end
+end

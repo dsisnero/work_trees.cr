@@ -1,0 +1,81 @@
+# Task infrastructure — Crystal port of worktrunk/src/commands/list/collect/tasks.rs
+#
+# TaskContext (cloned into spawned fibers), Task abstract module,
+# and task implementations that compute TaskResults via git operations.
+
+require "./types"
+require "../../git/repository"
+
+module WorkTrees
+  module List
+    module Collect
+      # Context for task computation. Cloned and moved into spawned fibers.
+      #
+      # Contains all data needed by any task. The repo field shares its cache
+      # across all clones since Repository is a reference type.
+      struct TaskContext
+        property repo : Git::Repository
+
+        # The branch ref this task operates on. Contains full ref name, commit
+        # SHA, and optional worktree path.
+        property branch_ref : String
+
+        property item_idx : Int32
+
+        # Expanded URL from project config template
+        property item_url : String? = nil
+
+        # LLM command for summary generation
+        property llm_command : String? = nil
+
+        # Default branch resolved for this invocation. nil when unset or stale.
+        property default_branch : String? = nil
+
+        # Integration targets. nil when default branch unset or stale.
+        property integration_targets : Git::IntegrationTargets? = nil
+
+        # Captured ref state. nil when capture failed (degraded mode).
+        property snapshot : Git::RefSnapshot? = nil
+
+        # Whether WorkingTreeDiffTask should include untracked files.
+        property? include_untracked_in_working_diff : Bool = false
+
+        def initialize(
+          @repo : Git::Repository,
+          @branch_ref : String,
+          @item_idx : Int32,
+          @item_url : String? = nil,
+          @llm_command : String? = nil,
+          @default_branch : String? = nil,
+          @include_untracked_in_working_diff : Bool = false,
+        )
+        end
+      end
+
+      # Abstract task interface. Each task type has a KIND constant and a
+      # compute method that returns a TaskResult or raises.
+      module Task
+        extend self
+
+        # Maps TaskKind to kebab-case name (shared with drain_messages).
+        KIND_NAMES = {
+          TaskKind::AheadBehind          => "ahead-behind",
+          TaskKind::CommittedTreesMatch  => "committed-trees-match",
+          TaskKind::HasFileChanges       => "has-file-changes",
+          TaskKind::WouldMergeAdd        => "would-merge-add",
+          TaskKind::IsAncestor           => "is-ancestor",
+          TaskKind::BranchDiff           => "branch-diff",
+          TaskKind::WorkingTreeDiff      => "working-tree-diff",
+          TaskKind::MergeTreeConflicts   => "merge-tree-conflicts",
+          TaskKind::WorkingTreeConflicts => "working-tree-conflicts",
+          TaskKind::GitOperation         => "git-operation",
+          TaskKind::UserMarker           => "user-marker",
+          TaskKind::Upstream             => "upstream",
+          TaskKind::CiStatus             => "ci-status",
+          TaskKind::UrlStatus            => "url-status",
+          TaskKind::SummaryGenerate      => "summary-generate",
+        }
+      end
+    end
+  end
+end
