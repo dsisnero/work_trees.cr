@@ -278,7 +278,7 @@ module WorkTrees
         div = item.status_symbols.upstream_divergence.try(&.styled) || ""
         short_head = item.head[0, 7]? || ""
 
-        [marker, truncate(item.branch, 30), status, "", ahead_str, div, short_head]
+        [marker, truncate(item.branch, 30), status, "", ahead_str, div, short_head, ""]
       }
       terminal = Styling.terminal_width
       puts build_list_table(headers, rows, terminal)
@@ -3027,16 +3027,42 @@ module WorkTrees
       table = Lipgloss::StyleTable::Table.new
         .border(Lipgloss::Border.hidden)
 
-      # Set headers (up to 8 columns, pad with empty strings)
+      # Set headers dynamically based on actual count
       h = headers
-      table.headers(
-        h.fetch(0, ""), h.fetch(1, ""), h.fetch(2, ""), h.fetch(3, ""),
-        h.fetch(4, ""), h.fetch(5, ""), h.fetch(6, ""), h.fetch(7, ""),
-      )
+      case h.size
+      when 3
+        table.headers(h[0], h[1], h[2])
+      when 4
+        table.headers(h[0], h[1], h[2], h[3])
+      when 5
+        table.headers(h[0], h[1], h[2], h[3], h[4])
+      when 6
+        table.headers(h[0], h[1], h[2], h[3], h[4], h[5])
+      when 7
+        table.headers(h[0], h[1], h[2], h[3], h[4], h[5], h[6])
+      else
+        table.headers(
+          h.fetch(0, ""), h.fetch(1, ""), h.fetch(2, ""), h.fetch(3, ""),
+          h.fetch(4, ""), h.fetch(5, ""), h.fetch(6, ""), h.fetch(7, ""),
+        )
+      end
 
-      rows.each { |row| table.row(row) }
+      # Pad rows to match header count
+      col_count = h.size
+      rows.each do |row|
+        while row.size < col_count
+          row << ""
+        end
+        table.row(row)
+      end
       table.width(terminal)
       table.render
+    rescue
+      # Fallback: plain text table if lipgloss rendering fails
+      result = headers.join("  ") + "\n"
+      result += "-" * 80 + "\n"
+      rows.each { |row| result += row.join("  ") + "\n" }
+      result
     end
   end
 end
