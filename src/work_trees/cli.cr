@@ -207,12 +207,14 @@ module WorkTrees
       full = false
       format = "table"
       json_output = false
+      branches = false
 
       OptionParser.parse(args) do |parser|
         parser.banner = "Usage: wktrees list [options]"
         parser.on("-f", "--full", "Show full details") { full = true }
         parser.on("--format=FORMAT", "Output format: table or json") { |fmt| format = fmt }
         parser.on("--json", "Output in JSON format") { json_output = true }
+        parser.on("--branches", "Include standalone branches") { branches = true }
         parser.on("--ci-status", "Include CI status (requires gh CLI)") { ENV["WORKTREES_SHOW_CI"] = "1" }
         parser.on("--progressive", "Enable progressive rendering") { ENV["WORKTREES_PROGRESSIVE"] = "1" }
         parser.on("-h", "--help", "Show this help") do
@@ -222,6 +224,7 @@ module WorkTrees
       end
 
       repo = Git::Repository.current
+
       worktrees = repo.list_worktrees
 
       if worktrees.empty?
@@ -229,22 +232,121 @@ module WorkTrees
         return
       end
 
-      # Run the collect pipeline to populate ListItems (ready for progressive rendering)
-      _list_data = List::ListData.from_repo(repo, full: full || format == "full", branches: true)
+      # Collect pipeline: only run for --full or --json (needs git operations)
+      if full || format == "full" || json_output || format == "json"
+        list_data = List::ListData.from_repo(repo, full: full || format == "full", branches: branches)
+        if list_data
+          items = list_data.items
+          if format == "json" || json_output
+            list_json_from_items(items, repo)
+          else
+            list_full_from_items(items)
+          end
+          return
+        end
+      end
 
+      # Default fast path: use worktree list directly
       current_wt = repo.current_worktree
       current_branch = current_wt.current_branch
-      default_branch = repo.default_branch
 
       if format == "json" || json_output
-        list_json_v2(worktrees, current_branch, default_branch, repo)
+        list_json_v2(worktrees, current_branch, "", repo)
       elsif format == "full" || full
         list_full(worktrees, current_branch)
       else
-        list_compact(worktrees, current_branch)
+        # Use lipgloss StyleTable for compact mode
+        headers = ["", "Branch", "Worktree", "HEAD"]
+        rows = worktrees.map { |worktree|
+          branch = worktree.branch || "(detached)"
+          marker = worktree.branch == current_branch ? "@" : " "
+          name = worktree.dir_name
+          short_head = worktree.head[0, 7]? || ""
+          [marker, branch, name, short_head]
+        }
+        puts build_list_table(headers, rows, Styling.terminal_width)
+        puts ""
+        puts "○ Showing #{worktrees.size} worktree(s)"
       end
     end
 
+    # Render compact list from collect pipeline ListItems using lipgloss StyleTable.
+    private def self.list_compact_from_items(items : Array(List::ListItem))
+      headers = ["Branch", "Worktree", "HEAD"]
+      rows = items.map { |item|
+        branch = item.branch
+        path = item.worktree_data.try(&.path) || "(branch-only)"
+        short_head = item.head[0, 7]?
+        [branch, File.basename(path), short_head || ""]
+      }
+      terminal = Styling.terminal_width
+      puts build_list_table(headers, rows, terminal)
+      worktree_count = items.count { |i| i.worktree_data != nil }
+      puts "○ Showing #{worktree_count} worktree(s)"
+    end
+
+    private def self.item_kind_marker(item : List::ListItem) : String
+      if item.worktree_data.try(&.main?)
+        "^"
+      else
+        "+"
+      end
+    end
+
+    # Full detail table from collect pipeline ListItems.
+    private def self.list_full_from_items(items : Array(List::ListItem))
+      headers = ["", "Branch", "Status", "HEAD±", "main↕", "Remote", "Commit"]
+      rows = items.map { |item|
+        marker = item_kind_marker(item)
+        status = item.status_symbols.format_compact
+        counts = item.counts
+        ahead_str = counts ? ahead_display(counts) : ""
+        div = item.status_symbols.upstream_divergence.try(&.styled) || ""
+        short_head = item.head[0, 7]? || ""
+
+        [marker, truncate(item.branch, 30), status, "", ahead_str, div, short_head]
+      }
+      terminal = Styling.terminal_width
+      puts build_list_table(headers, rows, terminal)
+      puts dim("○ Showing #{items.size} entries")
+    end
+
+    # JSON output from collect pipeline ListItems.
+    private def self.list_json_from_items(items : Array(List::ListItem), repo)
+      puts(JSON.build { |json|
+        json.array do
+          items.each do |item|
+            json.object do
+              json.field "branch", item.branch
+              json.field "head", item.head
+              if wt = item.worktree_data
+                json.field "path", wt.path
+                json.field "detached", wt.detached?
+                json.field "locked", !wt.locked_reason.nil?
+                json.field "prunable", wt.prunable?
+                json.field "is_main", wt.main?
+              end
+              json.field "kind", item.kind.worktree? ? "worktree" : "branch"
+              if ms = item.status_symbols.main_state
+                json.field "main_state", ms.to_s
+              end
+              if counts = item.counts
+                json.field "ahead", counts.ahead
+                json.field "behind", counts.behind
+              end
+              if ci = item.pr_status
+                json.field "ci_status", ci
+              end
+              if summary = item.summary
+                json.field "summary", summary
+              end
+            end
+          end
+        end
+      })
+    end
+
+    # Legacy compact rendering (kept for backward compat)
     private def self.list_compact(worktrees, current_branch)
       puts "  %-30s %-20s %s" % ["Branch", "Worktree", "HEAD"]
       puts "-" * 80
