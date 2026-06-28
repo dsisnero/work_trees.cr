@@ -112,6 +112,20 @@ module WorkTrees
     Pending
     Unknown
 
+    # Check if an error message indicates a retriable failure.
+    def self.retriable_error?(message : String) : Bool
+      lower = message.downcase
+      {
+        "rate limit",
+        "api rate",
+        "403",
+        "429",
+        "timeout",
+        "connection",
+        "network",
+      }.any? { |pattern| lower.includes?(pattern) }
+    end
+
     # ANSI-styled status symbol for display.
     def symbol : String
       case self

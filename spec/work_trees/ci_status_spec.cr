@@ -1,6 +1,36 @@
 require "../spec_helper"
 
 module WorkTrees
+  describe "retriable_error?" do
+    it "detects rate limit" do
+      CiStatus.retriable_error?("HTTP 429 Too Many Requests").should be_true
+    end
+
+    it "detects rate limit from stdout (tea shape)" do
+      CiStatus.retriable_error?(%({"message":"rate limit exceeded"})).should be_true
+    end
+
+    it "detects connection errors" do
+      CiStatus.retriable_error?("transport: connection reset").should be_true
+    end
+
+    it "returns false for normal errors" do
+      CiStatus.retriable_error?("not found").should be_false
+    end
+
+    it "returns false for empty string" do
+      CiStatus.retriable_error?("").should be_false
+    end
+
+    it "detects timeout" do
+      CiStatus.retriable_error?("request timeout").should be_true
+    end
+
+    it "detects network error" do
+      CiStatus.retriable_error?("network unreachable").should be_true
+    end
+  end
+
   describe "CI status" do
     describe "CiBranchName" do
       describe ".from_ref" do
