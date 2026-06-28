@@ -225,48 +225,22 @@ module WorkTrees
 
       repo = Git::Repository.current
 
-      worktrees = repo.list_worktrees
-
-      if worktrees.empty?
+      # Use collect pipeline for all modes (fast subset for compact, full set for --full/--json)
+      is_full = full || format == "full" || json_output || format == "json"
+      list_data = List::ListData.from_repo(repo, full: is_full, branches: branches)
+      unless list_data
         puts "No worktrees found."
         return
       end
 
-      # Collect pipeline: only run for --full or --json (needs git operations)
-      if full || format == "full" || json_output || format == "json"
-        list_data = List::ListData.from_repo(repo, full: full || format == "full", branches: branches)
-        if list_data
-          items = list_data.items
-          if format == "json" || json_output
-            list_json_from_items(items, repo)
-          else
-            list_full_from_items(items)
-          end
-          return
-        end
-      end
-
-      # Default fast path: use worktree list directly
-      current_wt = repo.current_worktree
-      current_branch = current_wt.current_branch
+      items = list_data.items
 
       if format == "json" || json_output
-        list_json_v2(worktrees, current_branch, "", repo)
-      elsif format == "full" || full
-        list_full(worktrees, current_branch)
+        list_json_from_items(items, repo)
+      elsif full || format == "full"
+        list_full_from_items(items)
       else
-        # Use lipgloss StyleTable for compact mode
-        headers = ["", "Branch", "Worktree", "HEAD"]
-        rows = worktrees.map { |worktree|
-          branch = worktree.branch || "(detached)"
-          marker = worktree.branch == current_branch ? "@" : " "
-          name = worktree.dir_name
-          short_head = worktree.head[0, 7]? || ""
-          [marker, branch, name, short_head]
-        }
-        puts build_list_table(headers, rows, Styling.terminal_width)
-        puts ""
-        puts "○ Showing #{worktrees.size} worktree(s)"
+        list_compact_from_items(items)
       end
     end
 
