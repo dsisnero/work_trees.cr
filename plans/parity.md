@@ -2,7 +2,7 @@
 
 **Upstream:** https://github.com/max-sixty/worktrunk (Rust, v0.51.0)
 **Pinned:** `8c6ed7e3f68efb3bac43c420d136f5360ff24d54` (`vendor/worktrunk`)
-**Status:** 150+ commits, 1168 specs, 0 failures, all gates green.
+**Status:** 160+ commits, 1194 specs, 0 failures, all gates green.
 
 **Binary:** `wktrees` (shard: `wktrees`, module: `WorkTrees`)
 **Shards:** toml, lipgloss, bubbles (→ bubbletea.cr transitively)
@@ -282,7 +282,16 @@ Full upstream model: WorktreeData (path, detached, locked/prunable, working tree
 - `pager.cr` — parse_pager_value (nil for empty/cat), compute_less_flags (-FRX append). 7 Crystal specs.
 - `diagnostic.cr` — format_config_section (file read + truncate at 4KB), truncate_log (keep last ~50KB at line boundary), strip_ansi_codes (via Lipgloss::Text). 8 Crystal specs.
 
-### 5.16 ❌ Upstream Test Suite (deferred)
+### 5.16 ✅ CI Status Enhancements — `src/work_trees/ci_status.cr`
+`PrStatus` (ci_status, source, is_stale, url, indicator), `CiSource` (PullRequest/Branch), `CiBranchName` (full_name, remote?, name, from_ref), `GitHubCheck` (status, conclusion, state), `aggregate_github_checks` (CheckRun/StatusContext → CiStatus), `retriable_error?` (rate limit/network/timeout detection), `CiStatusTask.compute` (gh run list --json). 46 Crystal specs including per-gate tests and CI aggregation.
+
+### 5.17 ✅ Collect Pipeline Completion — `src/work_trees/list/collect/`
+14 of 15 tasks with real git operations: AheadBehind, CommittedTreesMatch, HasFileChanges, WouldMergeAdd, IsAncestor, BranchDiff, WorkingTreeDiff, MergeTreeConflicts, WorkingTreeConflicts, GitOperation, UserMarker, Upstream, CiStatus, UrlStatus. Only SummaryGenerate deferred (LLM). `collect_async` (Worker Pool + WaitGroup + Channel), `drain_results` (Select Timeout), `collect_sync` (sequential), `ListData.from_repo` (bridge to CLI with --branches support).
+
+### 5.18 ✅ CLI Integration — `src/work_trees/cli.cr`
+`wt list` compact mode uses `lipgloss::StyleTable::Table` with hidden borders and terminal-width-aware column sizing. `--full`/`--json` modes trigger full collect pipeline. `--branches` flag for standalone branch inclusion. `SummaryMetrics` (worktree/branch/dirty/ahead counters, summary_parts). `format_command_label` (hook label formatting). 4 Crystal specs.
+
+### 5.19 ❌ Upstream Test Suite (deferred)
 2028 upstream tests not yet ported to Crystal specs.
 
 ---
@@ -295,30 +304,29 @@ The following are **truly not yet ported**:
 
 | Module | Lines | Status | Priority |
 |--------|-------|--------|----------|
-| `collect/tasks.rs` (16 task impls) | 893 | Not started | High — core of `wt list` data pipeline |
-| `collect/mod.rs` (orchestration) | 2098 | Not started | High — wires collect pipeline into `wt list` |
-| `collect/results.rs` (drain_results) | 860 | Not started | Medium — post-task result processing |
-| `ci_status/mod.rs` + backends | 2577 | Partial | Medium — PrStatus, CiBranchName, per-platform |
-| `command_log.rs` → `command_log.cr` | 138 | Ported but marked missing | Low — inventory drift |
-| `help.rs` | 884 | Not started | Low — CLI help system |
-| `shell_exec.rs` → `cmd.cr` | 1962 | Partial | Low — Crystal Cmd already handles most |
-| `log_files.rs` | 138 | Not started | Low — debug log file management |
-| `copy.rs` | 264 | Not started | Low — reflink copy (Crystal has FileUtils) |
-| `config/*.rs` (deprecation, user, project) | ~500 | Partially drifted | Low — many items marked missing but implemented |
+| `collect/tasks.rs` (16 task impls) | 893 | ✅ 14/15 real | High — 14 tasks with git ops, 1 deferred (SummaryGenerate) |
+| `collect/mod.rs` (orchestration) | 2098 | ✅ Partial | High — collect_sync/async, ListData.from_repo, CollectOptions |
+| `collect/results.rs` (drain_results) | 860 | ✅ Ported | Medium — drain_results with Channel+select/timeout |
+| `ci_status/mod.rs` + backends | 2577 | ✅ Partial | PrStatus, CiSource, CiBranchName, GitHubCheck, retriable_error?, aggregate_github_checks |
+| `command_log.rs` → `command_log.cr` | 138 | [ ] Inventory drift | Low — code ported, inventory stale |
+| `help.rs` | 884 | [ ] Not started | Low — CLI help system |
+| `shell_exec.rs` → `cmd.cr` | 1962 | [ ] Partial | Low — Crystal Cmd already handles most |
+| `log_files.rs` | 138 | [ ] Not started | Low — debug log file management |
+| `copy.rs` | 264 | [ ] Not started | Low — reflink copy (Crystal has FileUtils) |
+| `signal_forwarder.rs` | 177 | [ ] Not started | Low — Unix signal handling |
+| `progress.rs` (TTY spinner) | 394 | [ ] Skip | TUI — use `bubbles::Spinner` per AGENTS.md |
+| `render.rs` / `progressive_table.rs` | 2049 | [ ] Skip | TUI — use `lipgloss::StyleTable::Table` per AGENTS.md |
+| `config/*.rs` (deprecation, user, project) | ~500 | [ ] Inventory drift | Low — many items marked missing but implemented |
 | Config plugins | — | Deferred | Tier 2, documented in plans/plugins.md |
 | Upstream test suite | 2028 | Deferred | Gradual porting |
 
 ## Next Priorities (ordered)
 
-1. **Complete `commands/list/collect/tasks.rs`** — implement the 16 task types (AheadBehindTask through SummaryGenerateTask) that compute `TaskResult` via git operations. Each task is ~30-50 lines of git plumbing. This makes `wt list` functionally complete.
-
-2. **Complete `commands/list/collect/mod.rs`** (orchestration) — `collect()`, `CollectOptions`, `ShowConfig`, `build_worktree_item`, `populate_item`. The main entry point that wires everything together. Depends on tasks being done first.
-
-3. **Complete `commands/list/collect/results.rs`** — `drain_results`, `seed_all_fields`, `fully_seeded_*` items. Post-task result processing and status symbol computation.
-
-4. **Fix inventory drift** — many modules (command_log, config/deprecation, md_help, path_util, output, git/url) have Crystal implementations but are marked `missing` in the inventory. Update `rust_port_inventory.tsv` to match reality.
-
-5. **Complete CI status types** — `CiBranchName`, `PrStatus`, `CiSource` from `ci_status/mod.rs`. The fetchers (gh/glab/az/tea) already work in Crystal but lack the structured PrStatus type.
+1. [ ] **Wire `wt list` compact mode** to use `ListItem` from collect pipeline (currently uses raw WorktreeInfo for fast path). The `--full`/`--json` modes already use the pipeline.
+2. [ ] **Fix inventory drift** — update `rust_port_inventory.tsv` for command_log, config/*, md_help, path_util, output, git/url. Many Crystal implementations are marked `missing`.
+3. [ ] **Port `help.rs`** (884 lines) — CLI help system with pager integration. Depends on existing `pager.cr`.
+4. [ ] **Port `log_files.rs`** (138 lines) — `-vv` debug log file management (trace.log, output.log sinks).
+5. [ ] **Port `copy.rs`** (264 lines) — reflink file copy with progress. Used by `step copy-ignored`.
 
 ## Divergences
 
@@ -351,7 +359,14 @@ These require major infrastructure, external tools, or are intentionally skipped
 
 ## Implementation Notes
 
-- **2026-06-27 (session)**: Collect pipeline completion — 17 commits, 211+ new specs (957→1168).
+- **2026-06-27 (session 2)**: Pipeline integration + CI + CLI rendering — 10+ commits, 26+ new specs (1168→1194).
+  - **CiStatusTask**: GitHub CI via `gh run list --json status,conclusion` wired into collect pipeline (14/15 tasks real).
+  - **CI enhancements**: PrStatus, CiSource, CiBranchName, GitHubCheck, aggregate_github_checks, retriable_error?.
+  - **CLI rendering**: `wt list` uses `lipgloss::StyleTable::Table` with terminal-width-aware sizing. `--full`/`--json` trigger collect pipeline. `--branches` flag for standalone branches.
+  - **SummaryMetrics**: worktree/branch/dirty/ahead counters with summary_parts footer formatting.
+  - **ListData.from_repo**: standalone branch inclusion via `git for-each-ref`, dedup against worktree branches.
+  - **format_command_label**: hook label formatting from commands/mod.rs.
+- **2026-06-27 (session 1)**: Collect pipeline completion — 17 commits, 211+ new specs (957→1168).
   - **collect infrastructure**: TaskKind/Error/Result types, COMMIT_TASKS, ExpectedResults, seed_skipped_task_defaults, seed_unborn_main_state, seed_prunable_item, dispatch_task, WorkItem, BranchSpawn, TaskContext, Task modules with KIND constants.
   - **13 real task implementations**: AheadBehind (merge-base + rev-list), CommittedTreesMatch (rev-parse tree), HasFileChanges (diff --quiet), WouldMergeAdd (merge-tree), IsAncestor (merge-base --is-ancestor), BranchDiff (diff --numstat), WorkingTreeDiff (status --porcelain), MergeTreeConflicts (merge-tree), WorkingTreeConflicts (stash create + merge-tree), GitOperation (file detection), UserMarker (git config), Upstream (git config + rev-list), UrlStatus (TCP connect).
   - **Concurrency**: Worker Pool + WaitGroup (collect_async), Select Timeout (drain_results), sequential mode (collect_sync), drain messages (stall footer/timeout diag).
