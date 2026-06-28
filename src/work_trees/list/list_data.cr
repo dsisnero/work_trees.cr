@@ -17,17 +17,16 @@ module WorkTrees
       def initialize(@items : Array(ListItem) = [] of ListItem)
       end
 
-      # Build ListData from a repository, optionally with full detail.
-      def self.from_repo(repo : Git::Repository, full : Bool) : ListData?
+      # Build ListData from a repository, optionally with branches and full detail.
+      def self.from_repo(repo : Git::Repository, full : Bool, *, branches : Bool = false) : ListData?
         worktrees = repo.list_worktrees
-        return nil if worktrees.empty?
+        return nil if worktrees.empty? && !branches
 
         items = [] of ListItem
-        is_main = false
-        is_current = false
+        seen_branches = Set(String).new
 
-        worktrees.each do |worktree|
-          is_main = true if items.empty?
+        worktrees.each_with_index do |worktree, idx|
+          is_main = idx == 0
           wt_data = WorktreeData.new(
             path: worktree.path,
             main: is_main,
@@ -42,7 +41,30 @@ module WorkTrees
             kind: ItemKind::Worktree,
             worktree_data: wt_data,
           )
+          if branch = worktree.branch
+            seen_branches << branch
+          end
           items << item
+        end
+
+        # Include standalone branches (no worktree) if requested
+        if branches
+          result = Cmd.new("git")
+            .args(["for-each-ref", "--format=%(refname:short)%00%(objectname:short)", "refs/heads/"])
+            .current_dir(repo.discovery_path)
+            .run
+          if result.success?
+            result.stdout.split('\n').each do |line|
+              next if line.strip.empty?
+              parts = line.split('\0')
+              branch_name = parts[0]?
+              head_sha = parts[1]? || ""
+              next unless branch_name
+              next if seen_branches.includes?(branch_name)
+              seen_branches << branch_name
+              items << ListItem.new_branch(head_sha, branch_name)
+            end
+          end
         end
 
         # Build skip list based on mode
