@@ -192,6 +192,17 @@ module WorkTrees
   end
 
   module Commands
+    # Format a hook/command label for display.
+    # e.g., "Running post-start **install**" or "Running pre-merge"
+    def self.format_command_label(hook_type : String, name : String?) : String
+      base = "Running #{hook_type}"
+      if name
+        "#{base} #{Styling.bold(name)}"
+      else
+        base
+      end
+    end
+
     def self.list(args : Array(String))
       full = false
       format = "table"
