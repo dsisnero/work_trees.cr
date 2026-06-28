@@ -118,13 +118,13 @@ module WorkTrees
       # First: project-local .work_trees/bin/wktrees-<name>
       local_dir = File.join(Dir.current, ".work_trees", "bin")
       local_bin = File.join(local_dir, "wktrees-#{name}")
-      return local_bin if File.executable?(local_bin)
+      return local_bin if executable_file?(local_bin)
 
       # Second: PATH search for wktrees-<name>
       path_dirs = ENV["PATH"]?.try(&.split(':')) || [] of String
       path_dirs.each do |dir|
         full_path = File.join(dir, "wktrees-#{name}")
-        return full_path if File.executable?(full_path)
+        return full_path if executable_file?(full_path)
       end
       nil
     end
@@ -135,9 +135,18 @@ module WorkTrees
       path_dirs = ENV["PATH"]?.try(&.split(':')) || [] of String
       path_dirs.each do |dir|
         full_path = File.join(dir, name)
-        return full_path if File.executable?(full_path)
+        return full_path if executable_file?(full_path)
       end
       nil
+    end
+
+    # Check if a file exists and is executable (replaces deprecated File.executable?).
+    private def self.executable_file?(path : String) : Bool
+      File.exists?(path) && begin
+        (File.info(path).permissions.to_i & 0o111) != 0 # owner/group/other exec bits
+      rescue
+        false
+      end
     end
 
     private def self.run_alias(name, args) : Bool

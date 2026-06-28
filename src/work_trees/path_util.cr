@@ -49,7 +49,7 @@ module WorkTrees
 
       if File.exists?(expanded) || Dir.exists?(expanded)
         begin
-          return File.real_path(expanded)
+          return File.realpath(expanded)
         rescue
           return expanded
         end
@@ -66,7 +66,7 @@ module WorkTrees
       end
 
       prefix = begin
-        File.real_path(current)
+        File.realpath(current)
       rescue
         current
       end
