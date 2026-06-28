@@ -229,6 +229,9 @@ module WorkTrees
         return
       end
 
+      # Run the collect pipeline to populate ListItems (ready for progressive rendering)
+      _list_data = List::ListData.from_repo(repo, full: full || format == "full", branches: true)
+
       current_wt = repo.current_worktree
       current_branch = current_wt.current_branch
       default_branch = repo.default_branch
