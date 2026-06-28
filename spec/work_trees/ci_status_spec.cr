@@ -1,6 +1,40 @@
 require "../spec_helper"
 
 module WorkTrees
+  describe "aggregate_github_checks" do
+    it "returns NoCI for empty checks" do
+      result = CiStatus.aggregate_github_checks([] of GitHubCheck)
+      result.should eq(CiStatus::Unknown)
+    end
+
+    it "returns Pending for running checks" do
+      checks = [
+        GitHubCheck.new(status: "completed", conclusion: "success", state: nil),
+        GitHubCheck.new(status: "in_progress", conclusion: nil, state: nil),
+      ]
+      result = CiStatus.aggregate_github_checks(checks)
+      result.should eq(CiStatus::Pending)
+    end
+
+    it "returns Failure for failed checks" do
+      checks = [
+        GitHubCheck.new(status: "completed", conclusion: "success", state: nil),
+        GitHubCheck.new(status: "completed", conclusion: "failure", state: nil),
+      ]
+      result = CiStatus.aggregate_github_checks(checks)
+      result.should eq(CiStatus::Failure)
+    end
+
+    it "returns Success when all checks pass" do
+      checks = [
+        GitHubCheck.new(status: "completed", conclusion: "success", state: nil),
+        GitHubCheck.new(status: "completed", conclusion: "skipped", state: nil),
+      ]
+      result = CiStatus.aggregate_github_checks(checks)
+      result.should eq(CiStatus::Success)
+    end
+  end
+
   describe "retriable_error?" do
     it "detects rate limit" do
       CiStatus.retriable_error?("HTTP 429 Too Many Requests").should be_true

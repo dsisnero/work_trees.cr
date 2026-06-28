@@ -106,11 +106,72 @@ module WorkTrees
     end
   end
 
+  # A GitHub check run or status context (from gh pr view --json).
+  struct GitHubCheck
+    property status : String?
+    property conclusion : String?
+    property state : String?
+
+    def initialize(@status : String? = nil, @conclusion : String? = nil, @state : String? = nil)
+    end
+  end
+
   enum CiStatus
     Success
     Failure
     Pending
     Unknown
+
+    # Aggregate a list of GitHub checks into a single CI status.
+    # ameba:disable Metrics/CyclomaticComplexity
+    def self.aggregate_github_checks(checks : Array(GitHubCheck)) : CiStatus
+      return Unknown if checks.empty?
+
+      has_running = false
+      has_failure = false
+      has_success = false
+
+      checks.each do |check|
+        if status = check.status
+          case status.downcase
+          when "in_progress", "queued", "pending", "expected"
+            has_running = true
+          end
+        end
+
+        if state = check.state
+          case state.downcase
+          when "pending"
+            has_running = true
+          when "failure", "error"
+            has_failure = true
+          when "success"
+            has_success = true
+          end
+        end
+
+        if conclusion = check.conclusion
+          case conclusion.downcase
+          when "failure", "timed_out", "cancelled", "action_required"
+            has_failure = true
+          when "success", "neutral"
+            has_success = true
+          when "skipped"
+            # skipped doesn't count as success or failure
+          end
+        end
+      end
+
+      if has_failure
+        Failure
+      elsif has_running
+        Pending
+      elsif has_success
+        Success
+      else
+        Unknown
+      end
+    end
 
     # Check if an error message indicates a retriable failure.
     def self.retriable_error?(message : String) : Bool
