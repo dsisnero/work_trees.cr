@@ -278,7 +278,7 @@ module WorkTrees
         div = item.status_symbols.upstream_divergence.try(&.styled) || ""
         short_head = item.head[0, 7]? || ""
 
-        [marker, truncate(item.branch, 30), status, "", ahead_str, div, short_head, ""]
+        [marker, truncate(item.branch, 30), status, "", ahead_str, div, short_head]
       }
       terminal = Styling.terminal_width
       puts build_list_table(headers, rows, terminal)
@@ -3024,36 +3024,28 @@ module WorkTrees
       rows : Array(Array(String)),
       terminal : Int32,
     ) : String
-      # Use plain text table — lipgloss StyleTable has EOFError crash on certain inputs
-      col_widths = headers.map { |h| [h.size, 12].max }
-      rows.each do |row|
-        row.each_with_index do |cell, i|
-          next unless i < col_widths.size
-          col_widths[i] = [col_widths[i], cell.size + 2].max
-        end
+      table = Lipgloss::StyleTable::Table.new
+        .border(Lipgloss::Border.hidden)
+
+      case headers.size
+      when 3
+        table.headers(headers[0], headers[1], headers[2])
+      when 4
+        table.headers(headers[0], headers[1], headers[2], headers[3])
+      when 5
+        table.headers(headers[0], headers[1], headers[2], headers[3], headers[4])
+      when 6
+        table.headers(headers[0], headers[1], headers[2], headers[3], headers[4], headers[5])
+      else
+        table.headers(
+          headers.fetch(0, ""), headers.fetch(1, ""), headers.fetch(2, ""), headers.fetch(3, ""),
+          headers.fetch(4, ""), headers.fetch(5, ""), headers.fetch(6, ""), headers.fetch(7, ""),
+        )
       end
 
-      result = String::Builder.new
-      headers.each_with_index do |h, i|
-        w = col_widths[i]
-        result << "  " if i > 0
-        result << h.ljust(w)
-      end
-      result << "\n"
-
-      separator = col_widths.map { |w| "-" * w }.join("  ")
-      result << separator
-      result << "\n"
-
-      rows.each do |row|
-        row.each_with_index do |cell, i|
-          w = col_widths[i]? || 12
-          result << "  " if i > 0
-          result << (cell || "").ljust(w)
-        end
-        result << "\n"
-      end
-      result.to_s
+      rows.each { |row| table.row(row) }
+      table.width(terminal.clamp(1, 1000))
+      table.render
     end
   end
 end

@@ -103,19 +103,19 @@ module WorkTrees
 
     # -- Terminal width --------------------------------------------------------
 
-    # Returns terminal width in columns, or `Int32::MAX` if undetectable.
+    # Returns terminal width in columns, or 80 if undetectable.
     def self.terminal_width : Int32
       if cols = ENV["COLUMNS"]?
         return cols.to_i if cols.to_i > 0
       end
       begin
         result = IO::Memory.new
-        Process.run("stty", {"size"}, output: result, error: IO::Memory.new)
+        Process.run("stty", {"size"}, input: STDIN, output: result, error: IO::Memory.new)
         parts = result.to_s.split
         return parts[1].to_i if parts.size >= 2 && parts[1].to_i > 0
       rescue
       end
-      Int32::MAX
+      80 # default terminal width
     end
 
     # -- Visual width helpers --------------------------------------------------
