@@ -3044,7 +3044,7 @@ module WorkTrees
       end
 
       rows.each { |row| table.row(row) }
-      table.width(terminal.clamp(1, 1000))
+      table.width(terminal)
       table.render
     end
   end

@@ -120,6 +120,9 @@ module WorkTrees
       @[JSON::Field(key: "counts", ignore: true)]
       property counts : AheadBehind? = nil
 
+      @[JSON::Field(key: "branch_diff", ignore: true)]
+      property branch_diff : BranchDiffTotals? = nil
+
       @[JSON::Field(ignore: true)]
       property committed_trees_match : Bool? = nil
 
