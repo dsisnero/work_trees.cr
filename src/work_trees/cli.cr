@@ -3024,45 +3024,36 @@ module WorkTrees
       rows : Array(Array(String)),
       terminal : Int32,
     ) : String
-      table = Lipgloss::StyleTable::Table.new
-        .border(Lipgloss::Border.hidden)
-
-      # Set headers dynamically based on actual count
-      h = headers
-      case h.size
-      when 3
-        table.headers(h[0], h[1], h[2])
-      when 4
-        table.headers(h[0], h[1], h[2], h[3])
-      when 5
-        table.headers(h[0], h[1], h[2], h[3], h[4])
-      when 6
-        table.headers(h[0], h[1], h[2], h[3], h[4], h[5])
-      when 7
-        table.headers(h[0], h[1], h[2], h[3], h[4], h[5], h[6])
-      else
-        table.headers(
-          h.fetch(0, ""), h.fetch(1, ""), h.fetch(2, ""), h.fetch(3, ""),
-          h.fetch(4, ""), h.fetch(5, ""), h.fetch(6, ""), h.fetch(7, ""),
-        )
-      end
-
-      # Pad rows to match header count
-      col_count = h.size
+      # Use plain text table — lipgloss StyleTable has EOFError crash on certain inputs
+      col_widths = headers.map { |h| [h.size, 12].max }
       rows.each do |row|
-        while row.size < col_count
-          row << ""
+        row.each_with_index do |cell, i|
+          next unless i < col_widths.size
+          col_widths[i] = [col_widths[i], cell.size + 2].max
         end
-        table.row(row)
       end
-      table.width(terminal)
-      table.render
-    rescue
-      # Fallback: plain text table if lipgloss rendering fails
-      result = headers.join("  ") + "\n"
-      result += "-" * 80 + "\n"
-      rows.each { |row| result += row.join("  ") + "\n" }
-      result
+
+      result = String::Builder.new
+      headers.each_with_index do |h, i|
+        w = col_widths[i]
+        result << "  " if i > 0
+        result << h.ljust(w)
+      end
+      result << "\n"
+
+      separator = col_widths.map { |w| "-" * w }.join("  ")
+      result << separator
+      result << "\n"
+
+      rows.each do |row|
+        row.each_with_index do |cell, i|
+          w = col_widths[i]? || 12
+          result << "  " if i > 0
+          result << (cell || "").ljust(w)
+        end
+        result << "\n"
+      end
+      result.to_s
     end
   end
 end
