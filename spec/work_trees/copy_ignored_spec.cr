@@ -255,15 +255,14 @@ module WorkTrees
 
     describe "list_ignored_entries (integration)" do
       it "discovers gitignored files and directories via git ls-files" do
-        with_tmp_dir do |dir|
-          git(dir, "init", "-q")
-          git(dir, "config", "user.email", "t@example.com")
-          git(dir, "config", "user.name", "Test")
-          git(dir, "config", "commit.gpgsign", "false")
+        dir = File.tempname("wt-copy-ignored")
+        Dir.mkdir_p(dir)
+        begin
+          TestRepo.init(dir)
           File.write(File.join(dir, ".gitignore"), "ignored.txt\nbuild/\n")
           File.write(File.join(dir, "tracked.txt"), "x")
-          git(dir, "add", ".gitignore", "tracked.txt")
-          git(dir, "commit", "-q", "-m", "initial empty commit")
+          TestRepo.git(dir, "add", ".gitignore", "tracked.txt")
+          TestRepo.git(dir, "commit", "-q", "-m", "initial empty commit")
           File.write(File.join(dir, "ignored.txt"), "secret")
           Dir.mkdir_p(File.join(dir, "build"))
           File.write(File.join(dir, "build", "out.o"), "obj")
@@ -272,6 +271,8 @@ module WorkTrees
           entries["ignored.txt"]?.should eq(false)
           entries["build"]?.should eq(true)
           entries.has_key?("tracked.txt").should be_false
+        ensure
+          FileUtils.rm_rf(dir) rescue nil
         end
       end
     end
