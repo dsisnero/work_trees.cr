@@ -63,6 +63,26 @@ module WorkTrees
         worktree_at(@discovery_path)
       end
 
+      # Get a stable project identifier from the primary remote URL.
+      # Falls back to the discovery path when no remote is configured.
+      def project_identifier : String
+        result = Cmd.new("git")
+          .args(["remote", "get-url", "origin"])
+          .current_dir(@discovery_path)
+          .run
+        if result.success?
+          url = result.stdout.strip
+          # Strip protocol and .git suffix
+          url = url.sub(/^https?:\/\//, "")
+          url = url.sub(/^git@/, "")
+          url = url.sub(":", "/")
+          url = url.sub(/\.git$/, "")
+          url
+        else
+          @discovery_path
+        end
+      end
+
       # Determine the default branch name.
       def default_branch : String
         # Try local first: git symbolic-ref refs/remotes/origin/HEAD
