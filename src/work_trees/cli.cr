@@ -1017,7 +1017,16 @@ module WorkTrees
       Styling.dim(text)
     end
 
-    private def self.run_hooks(section : String, vars : Hash(String, String))
+    # Prompt user to approve project hooks interactively.
+    private def self.prompt_for_approval(project_path, hook_type, project_config) : Bool
+      STDERR.puts yellow("Project #{File.basename(File.dirname(project_path))} has #{hook_type} hooks that need approval.")
+      STDERR.puts "  Hook type: #{hook_type}"
+      STDERR.print "  Allow and remember? [y/N] "
+      response = STDIN.gets.try(&.strip) || ""
+      response.downcase == "y"
+    end
+
+    private def self.run_hooks(section : String, vars : Hash(String, String), *, yes : Bool = false)
       return if ENV["WORKTREES_NO_HOOKS"]? == "1"
       repo = Git::Repository.current rescue nil
       groups = [] of Config::HookGroup
@@ -1028,11 +1037,22 @@ module WorkTrees
         groups.concat Config.parse_hooks(File.read(user_path), section)
       end
 
-      # Load from project config
+      # Load and approve project config
       if repo
         project_path = Config.project_config_path(repo.discovery_path)
         if File.exists?(project_path)
-          groups.concat Config.parse_hooks(File.read(project_path), section)
+          project_hooks = Config.parse_hooks(File.read(project_path), section)
+          unless project_hooks.empty?
+            # Security gate: approve project hooks before execution
+            project_config = Config.parse_project(File.read(project_path))
+            project_id = repo.project_identifier
+            approvals = Config::Approvals.new
+            approved = Config::CommandApproval.approve_hooks(project_id, project_config, [section], approvals, yes: yes) {
+              prompt_for_approval(project_path, section, project_config)
+            }
+            return unless approved
+          end
+          groups.concat project_hooks
         end
       end
 
