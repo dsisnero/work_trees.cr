@@ -246,12 +246,13 @@ module WorkTrees
 
     # Render compact list from collect pipeline ListItems using lipgloss StyleTable.
     private def self.list_compact_from_items(items : Array(List::ListItem))
-      headers = ["Branch", "Worktree", "HEAD"]
+      headers = ["", "Branch", "Worktree", "HEAD"]
       rows = items.map { |item|
+        marker = item_kind_marker(item)
         branch = item.branch
         path = item.worktree_data.try(&.path) || "(branch-only)"
         short_head = item.head[0, 7]?
-        [branch, File.basename(path), short_head || ""]
+        [marker, branch, File.basename(path), short_head || ""]
       }
       terminal = Styling.terminal_width
       puts build_list_table(headers, rows, terminal)
@@ -260,7 +261,9 @@ module WorkTrees
     end
 
     private def self.item_kind_marker(item : List::ListItem) : String
-      if item.worktree_data.try(&.main?)
+      if item.worktree_data.try(&.current?)
+        "@"
+      elsif item.worktree_data.try(&.main?)
         "^"
       else
         "+"
@@ -299,6 +302,7 @@ module WorkTrees
                 json.field "locked", !wt.locked_reason.nil?
                 json.field "prunable", wt.prunable?
                 json.field "is_main", wt.main?
+                json.field "is_current", wt.current?
               end
               json.field "kind", item.kind.worktree? ? "worktree" : "branch"
               if ms = item.status_symbols.main_state

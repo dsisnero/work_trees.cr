@@ -29,6 +29,39 @@ module WorkTrees::List
         # Should have at least worktree items
         data.not_nil!.items.any? { |i| i.kind.worktree? }.should be_true
       end
+
+      it "marks the current worktree with current=true" do
+        repo = Git::Repository.at(Dir.current)
+        current_wt = repo.current_worktree
+        cwd = File.real_path(Dir.current)
+
+        data = ListData.from_repo(repo, full: false)
+        data.should_not be_nil
+
+        items = data.not_nil!.items
+        current_item = items.find { |i|
+          wt = i.worktree_data
+          wt && File.real_path(wt.path) == cwd
+        }
+
+        current_item.should_not be_nil
+        current_item.not_nil!.current?.should be_true
+      end
+
+      it "sets main=true on the primary (first) worktree, not by index" do
+        repo = Git::Repository.at(Dir.current)
+        data = ListData.from_repo(repo, full: false)
+        data.should_not be_nil
+
+        items = data.not_nil!.items
+        primary = items.first?
+        primary.should_not be_nil
+
+        worktree_items = items.select(&.worktree_data)
+        main_item = worktree_items.first?
+        main_item.should_not be_nil
+        main_item.not_nil!.worktree_data.not_nil!.main?.should be_true
+      end
     end
   end
 end

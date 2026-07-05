@@ -25,12 +25,18 @@ module WorkTrees
         items = [] of ListItem
         seen_branches = Set(String).new
 
+        current_wt = repo.current_worktree
+        current_path = File.real_path(current_wt.path) rescue nil
+        primary_path = worktrees.first?.try { |wt| File.real_path(wt.path) rescue nil }
+
         worktrees.each_with_index do |worktree, idx|
-          is_main = idx == 0
+          wt_real = File.real_path(worktree.path) rescue nil
+          is_current = current_path != nil && wt_real != nil && current_path == wt_real
+          is_main = primary_path != nil && wt_real != nil && primary_path == wt_real
           wt_data = WorktreeData.new(
             path: worktree.path,
             main: is_main,
-            current: false,
+            current: is_current,
             detached: worktree.detached?,
             locked_reason: worktree.locked,
             prunable_reason: worktree.prunable,
