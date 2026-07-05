@@ -40,6 +40,22 @@ wktrees hook run <type>          # manually trigger hooks
 - **Verbose Tracing**: `-vv` shows [wt-trace] records with microsecond timing
 - **Template Engine**: 9 filters with `{{ var | filter(args) }}` syntax
 
+## Documentation
+
+| Topic | File |
+|-------|------|
+| Overview & command index | [`docs/index.md`](docs/index.md) |
+| Configuration (worktree path templates, shell integration, LLM commits) | [`docs/config.md`](docs/config.md) |
+| `wktrees switch` — switch/create worktrees, interactive picker | [`docs/switch.md`](docs/switch.md) |
+| `wktrees list` — list worktrees with status | [`docs/list.md`](docs/list.md) |
+| `wktrees merge` — commit, squash, rebase, merge | [`docs/merge.md`](docs/merge.md) |
+| `wktrees remove` — remove worktrees | [`docs/remove.md`](docs/remove.md) |
+| `wktrees step` — individual workflow steps | [`docs/step.md`](docs/step.md) |
+| `wktrees hook` — lifecycle hooks | [`docs/hook.md`](docs/hook.md) |
+| LLM commit messages | [`docs/llm-commits.md`](docs/llm-commits.md) |
+| FAQ | [`docs/faq.md`](docs/faq.md) |
+| Tips & patterns | [`docs/tips.md`](docs/tips.md) |
+
 ## Installation
 
 ```bash
@@ -74,6 +90,12 @@ make lint          # lint code (ameba)
 make test          # run specs (892 examples)
 make clean         # remove build artifacts
 ```
+
+Developer documentation:
+
+- [`docs/architecture.md`](docs/architecture.md) — source tree layout, design decisions
+- [`docs/development.md`](docs/development.md) — coding guidelines, workflow
+- [`docs/testing.md`](docs/testing.md) — test infrastructure
 
 Tests: 892 specs, 0 failures. Requires Crystal >= 1.20.2.
 
