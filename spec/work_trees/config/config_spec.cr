@@ -243,6 +243,61 @@ describe WorkTrees::Config do
       end
     end
   end
+
+  describe "config show display" do
+    it "renders user and project config sections like upstream" do
+      dir = File.join(Dir.tempdir, "wktrees-config-show-#{Random::Secure.hex(8)}")
+      Dir.mkdir_p(dir)
+
+      user_path = File.join(dir, "user.toml")
+      project_path = File.join(dir, "project.toml")
+
+      File.write(user_path, "worktree-path = \"~/dev/{{ branch | sanitize }}\"\n")
+      File.write(project_path, "[pre-start]\ndeps = \"npm install\"\n")
+
+      project_config = WorkTrees::Config.parse_project(File.read(project_path))
+
+      output = IO::Memory.new
+      WorkTrees.render_config_show(output, user_path, project_config, project_path)
+
+      result = output.to_s
+      result.should contain("USER CONFIG")
+      result.should contain(user_path)
+      result.should contain("worktree-path")
+      result.should contain("PROJECT CONFIG")
+      result.should contain("[PROJECT_CONFIG_PATH]")
+      result.should contain("[pre-start]")
+      result.should contain("deps")
+      result.should contain("npm install")
+      result.should contain("SHELL INTEGRATION")
+    end
+
+    it "shows project config not found message when absent" do
+      dir = File.join(Dir.tempdir, "wktrees-config-show-#{Random::Secure.hex(8)}")
+      Dir.mkdir_p(dir)
+
+      user_path = File.join(dir, "user.toml")
+      File.write(user_path, "worktree-path = \"~/dev/{{ branch | sanitize }}\"\n")
+
+      output = IO::Memory.new
+      WorkTrees.render_config_show(output, user_path, nil, nil)
+
+      result = output.to_s
+      result.should contain("USER CONFIG")
+      result.should contain("PROJECT CONFIG")
+      result.should contain("not found")
+    end
+
+    it "shows create hint when user config is missing" do
+      output = IO::Memory.new
+      WorkTrees.render_config_show(output, "/nonexistent/path.toml", nil, nil)
+
+      result = output.to_s
+      result.should contain("USER CONFIG")
+      result.should contain("not found")
+      result.should contain("wktrees config create")
+    end
+  end
 end
 
 # Helper to temporarily set/clear environment variables during a test

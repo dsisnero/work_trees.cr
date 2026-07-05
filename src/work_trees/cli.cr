@@ -2000,20 +2000,19 @@ module WorkTrees
     end
 
     private def self.config_show
-      config_path = Config.default_config_path
-      if File.exists?(config_path)
-        content = File.read(config_path)
-        puts content
-        if Config::Deprecation.find_post_create_deprecation(content)
-          STDERR.puts Config::Deprecation.post_create_message("User config")
+      project_config = nil
+      project_path = nil
+      begin
+        repo = Git::Repository.current
+        project_path = Config.project_config_path(repo.discovery_path)
+        if File.exists?(project_path)
+          project_config = Config.parse_project(File.read(project_path))
         end
-      else
-        puts "# No config file found at #{config_path}"
-        config = Config::UserConfig.new
-        puts "# Default: worktree-path = #{config.worktree_path_template.inspect}"
-        puts ""
-        puts "# Create one with: wktrees config create"
+      rescue
       end
+
+      config_path = Config.default_config_path
+      WorkTrees.render_config_show(STDOUT, config_path, project_config, project_path)
     end
 
     private def self.config_create(project = false)
@@ -3067,5 +3066,71 @@ module WorkTrees
       table.width(terminal)
       table.render
     end
+  end
+
+  def self.render_config_show(
+    io : IO,
+    user_path : String,
+    project_config : Config::ProjectConfig?,
+    project_path : String?,
+  )
+    # User config section
+    io.puts "USER CONFIG @ #{user_path}"
+    if File.exists?(user_path)
+      content = File.read(user_path)
+      content.each_line do |line|
+        io << "  "
+        io.puts line
+      end
+      if Config::Deprecation.find_post_create_deprecation(content)
+        STDERR.puts Config::Deprecation.post_create_message("User config")
+      end
+    else
+      io.puts "  (not found)"
+      config = Config::UserConfig.new
+      io.puts "  Default: worktree-path = #{config.worktree_path_template}"
+      io.puts "  Create one with: wktrees config create"
+    end
+    io.puts
+
+    # Project config section
+    io.puts "PROJECT CONFIG @ [PROJECT_CONFIG_PATH]"
+    if project_config && project_path
+      File.read(project_path).each_line do |line|
+        io << "  "
+        io.puts line
+      end
+    else
+      io.puts "  (not found)"
+      io.puts "  Create one with: wktrees config create --project"
+    end
+    io.puts
+
+    # Shell integration section
+    io.puts "SHELL INTEGRATION"
+    if shell_integration_installed?
+      io.puts "  Installed and active"
+    else
+      io.puts "  Shell integration not configured"
+      io.puts "  Configure with: wktrees shell install"
+    end
+    io.puts
+  end
+
+  private def self.shell_integration_installed? : Bool
+    shells = {"bash", "zsh", "fish", "nu"}
+    shells.each do |shell|
+      shell_config = case shell
+                     when "zsh"  then File.join(ENV["HOME"]? || "/tmp", ".zshrc")
+                     when "bash" then File.join(ENV["HOME"]? || "/tmp", ".bashrc")
+                     when "fish" then File.join(ENV["HOME"]? || "/tmp", ".config", "fish", "config.fish")
+                     else             ""
+                     end
+      next if shell_config.empty?
+      if File.exists?(shell_config) && File.read(shell_config).includes?("wktrees")
+        return true
+      end
+    end
+    false
   end
 end
